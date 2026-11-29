@@ -1,3 +1,12 @@
+> [!CAUTION]
+> **重要风险提示：踩中风控红线的行为**
+>
+> 由于 Google 近期风控加强，以下内置功能**可能导致配额消耗异常或账号封禁**，使用前请务必知悉并谨慎评估风险：
+>
+> - **后台无条件每 60 秒轮询配额与账号状态**：[sidecars/panel/main.mjs](sidecars/panel/main.mjs) 启动侧栏 Sidecar 后，会立刻执行一次带 `forceRefresh: true` 的配额采样，之后每 60 秒自动轮询一次，且没有配置开关可以关闭。底层 [quota-tracker.mjs](sidecars/panel/lib/quota-tracker.mjs) 会通过本地 Language Server 并发调用 `RetrieveUserQuotaSummary`（强制刷新时会触发上游配额拉取）和 `GetUserStatus`（拉取账号邮箱/ID 等信息）。
+> - **前端界面也会按 25 秒间隔拉取配额**：在 [ui-runtime.js](ui-runtime.js) 中，只要开启配额圆环（`ringMode` 为 `quota`/`both`）、配额边框条、底栏 HUD 或点开浮窗的 `Quotas` 页签，就会直接调用宿主的 `retrieveUserQuotaSummary({})`。
+> - **主动读取本地进程与 Daemon 的 CSRF 凭证**：[ls-discovery.mjs](sidecars/panel/lib/ls-discovery.mjs) 会扫描本机 `language_server` 进程命令行提取 `--csrf_token`，或直接读取 `~/.gemini/antigravity/daemon/*.json` 里的 `csrfToken` 和监听端口，再附带 `x-antigravity-csrf-token` / `x-codeium-csrf-token` 请求头调用本地 LS 接口。
+
 <div align="center">
 
 <img src="assets/clawd-banner.svg" alt="AGY Claude Style — Clawd Mascot Banner" width="880" />
