@@ -1,5 +1,5 @@
 :root {
-  color-scheme: light dark;
+  color-scheme: dark;
   --bg: var(--background, #141518);
   --fg: var(--foreground, #eceef2);
   --muted-fg: var(--muted-foreground, #969aa6);
@@ -7,6 +7,7 @@
   --border-col: var(--border, rgba(255, 255, 255, 0.1));
   --divider-col: rgba(255, 255, 255, 0.07);
   --control-bg: rgba(255, 255, 255, 0.06);
+  --select-menu-bg: #1c1e24;
   --control-hover: rgba(255, 255, 255, 0.1);
   --brand-accent: #d97757;
   --brand-accent-soft: rgba(217, 119, 87, 0.14);
@@ -30,6 +31,7 @@
 }
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) {
+    color-scheme: light;
     --bg: var(--background, #f6f7f9);
     --fg: var(--foreground, #181a1f);
     --muted-fg: var(--muted-foreground, #646974);
@@ -37,6 +39,7 @@
     --border-col: var(--border, rgba(15, 23, 42, 0.09));
     --divider-col: rgba(15, 23, 42, 0.06);
     --control-bg: #f4f5f8;
+    --select-menu-bg: #fff;
     --control-hover: #eceef3;
     --switch-off: rgba(15, 23, 42, 0.16);
     --ok: #1f9d4c;
@@ -51,6 +54,7 @@
   }
 }
 :root[data-theme="light"] {
+  color-scheme: light;
   --bg: var(--background, #f6f7f9);
   --fg: var(--foreground, #181a1f);
   --muted-fg: var(--muted-foreground, #646974);
@@ -58,6 +62,7 @@
   --border-col: var(--border, rgba(15, 23, 42, 0.09));
   --divider-col: rgba(15, 23, 42, 0.06);
   --control-bg: #f4f5f8;
+  --select-menu-bg: #fff;
   --control-hover: #eceef3;
   --switch-off: rgba(15, 23, 42, 0.16);
   --ok: #1f9d4c;
@@ -335,6 +340,10 @@ select {
   appearance: none; -webkit-appearance: none; padding-right: 26px; width: 138px; flex-shrink: 0; cursor: pointer;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238a8f9b' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat; background-position: right 8px center;
+}
+select option, select optgroup {
+  background-color: var(--select-menu-bg);
+  color: var(--fg);
 }
 input[type="text"] { width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; }
 select:focus, input[type="text"]:focus { border-color: var(--brand-accent); }

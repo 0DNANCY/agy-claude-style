@@ -47,6 +47,7 @@
     segSystemRules: ['系统提示与规则', '系統提示與規則', '系統提示同規則', 'System & Rules', 'システムとルール'],
     segChatMessages: ['对话历史消息', '對話歷史訊息', '對話歷史訊息', 'Chat Messages', 'チャット履歴'],
     segToolResults: ['工具执行结果', '工具執行結果', '工具執行結果', 'Tool Results', 'ツール実行結果'],
+    compactionBreakdownPending: ['等待压缩后的上下文明细', '等待壓縮後的上下文明細', '等緊壓縮後嘅上下文明細', 'Waiting for post-compaction context details', '圧縮後のコンテキスト内訳を待機中'],
     segOverhead: ['其他上下文开销', '其他上下文開銷', '其他上下文開銷', 'Context Overhead', 'その他オーバーヘッド'],
     segRemaining: ['剩余可用容量', '剩餘可用容量', '剩低可用容量', 'Remaining Free Capacity', '残り利用可能容量'],
     kpiRemaining: ['剩余可用容量', '剩餘可用容量', '剩低可用容量', 'Remaining Free', '残り容量'],
