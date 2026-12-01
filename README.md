@@ -1,11 +1,7 @@
-> [!CAUTION]
-> **重要风险提示：踩中风控红线的行为**
+> [!NOTE]
+> 圆环、配额浮窗和控制室显示 Antigravity 客户端已加载的额度。客户端状态变化时，可见界面会自动更新。浮窗和控制室显示插件观察到快照的本地时间。需要核对额度时，可打开 Antigravity 的「设置 → 模型」。
 >
-> 由于 Google 近期风控加强，以下内置功能**可能导致配额消耗异常或账号封禁**，使用前请务必知悉并谨慎评估风险：
->
-> - **后台无条件每 60 秒轮询配额与账号状态**：[sidecars/panel/main.mjs](sidecars/panel/main.mjs) 启动侧栏 Sidecar 后，会立刻执行一次带 `forceRefresh: true` 的配额采样，之后每 60 秒自动轮询一次，且没有配置开关可以关闭。底层 [quota-tracker.mjs](sidecars/panel/lib/quota-tracker.mjs) 会通过本地 Language Server 并发调用 `RetrieveUserQuotaSummary`（强制刷新时会触发上游配额拉取）和 `GetUserStatus`（拉取账号邮箱/ID 等信息）。
-> - **前端界面也会按 25 秒间隔拉取配额**：在 [ui-runtime.js](ui-runtime.js) 中，只要开启配额圆环（`ringMode` 为 `quota`/`both`）、配额边框条、底栏 HUD 或点开浮窗的 `Quotas` 页签，就会直接调用宿主的 `retrieveUserQuotaSummary({})`。
-> - **主动读取本地进程与 Daemon 的 CSRF 凭证**：[ls-discovery.mjs](sidecars/panel/lib/ls-discovery.mjs) 会扫描本机 `language_server` 进程命令行提取 `--csrf_token`，或直接读取 `~/.gemini/antigravity/daemon/*.json` 里的 `csrfToken` 和监听端口，再附带 `x-antigravity-csrf-token` / `x-codeium-csrf-token` 请求头调用本地 LS 接口。
+> 配额和账号状态请求由 Antigravity 客户端负责。用量看板的历史 Token 统计来自本地对话记录，额度卡显示当前快照。安装、升级或卸载后，重启 Antigravity 以应用插件变更。
 
 <div align="center">
 
@@ -45,8 +41,8 @@
 - [🦀 小螃蟹 Clawd 饲养指南](#clawd-饲养指南)
 - [🎒 环境要求](#环境要求)
 - [🚀 快速开始（Antigravity Desktop 原生插件）](#快速开始)
-  - [🪟 方式一：Windows 原生插件一键安装器（`.exe`）](#方式一windows-原生插件一键安装器exe)
-  - [🍎 方式二：macOS 原生插件一键安装应用（`.dmg` / `.app`）](#方式二macos-原生插件一键安装应用dmg--app)
+  - [🪟 Windows](#-windows)
+  - [🍎 macOS / Linux](#-macos--linux)
   - [🔌 方式三：手动克隆 / 本地插件加载（Windows / macOS / Linux）](#方式三手动克隆--本地插件加载windows--macos--linux)
 - [⚙️ 配置说明 (`config.json`)](#配置说明)
 - [🗂️ 项目结构](#项目结构)
@@ -63,7 +59,7 @@
 - **保留原生特征与主题配色**：首页顶部保留 Antigravity 原生拱形 Logo（支持 `accent` / `foreground` 配色切换），与问候语水平对齐；提供 `obsidian`（黑曜石蓝暗色）、`claude` 与 `host`（跟随宿主）三套调色板，自动适配深色与浅色主题 🎨。
 - **液态玻璃 & 对话紧凑排版 (`glassEffect` / `compactChatLayout`)**：为浮窗、卡片、输入胶囊与菜单提供细腻的液态玻璃半透明磨砂质感；开启 `compactChatLayout` 可收窄对话气泡、工具卡片与标题行留白，一屏浏览更多内容。
 - **实时字符矩阵波纹场 (`homeRipple`)**：在首页铺设等宽字母数字二维波动网格，带云雾漂移氛围效果；轻点空白处就像把小石子丢进字符星空，触发柔和的阻尼水波纹扩散动画 `~(˘▾˘~)`。
-- **编程用量仪表盘 (`概览` / `模型` · `全部` / `30 天` / `7 天`)**：自动聚合本地对话轨迹并剔除子代理重复会话计数，展示 6 项核心指标（会话数、消息数、Token 总量、活跃天数、高峰时段、最常用模型）、`26×7` 周日历热力图、30d/7d 模型堆叠柱状图，以及**60+ 本经典著作 Token 折算标尺**——悄悄告诉你今天写的代码相当于读了几本《爱丽丝漫游奇境》或《哈利·波特》📖✨。
+- **编程用量仪表盘 (`概览` / `模型` · `全部` / `30 天` / `7 天`)**：聚合客户端已加载会话的本地缓存并剔除子代理重复计数，展示 6 项核心指标（会话数、消息数、Token 总量、活跃天数、高峰时段、最常用模型）、`26×7` 周日历热力图、30d/7d 模型堆叠柱状图，以及**60+ 本经典著作 Token 折算标尺**——悄悄告诉你今天写的代码相当于读了几本《爱丽丝漫游奇境》或《哈利·波特》📖✨。
 
 ### ⌨️ 2. 极简重排输入框、丝滑光标与温柔侧栏
 - **极简输入框 (`composerRestyle`)**：将工作区与环境选择胶囊重排为 `28px` 极简细边样式，底栏控件轻巧落于画布之上，支持 `studio` / `host` 提示占位风格（`placeholderStyle`）。
@@ -79,7 +75,7 @@
 ### 📊 4. 贴心 Token HUD 与右下角电量小圆环
 - **右下角剩余用量圆环 (`ringMode` / `quotaCycleMode`) & 低余量告警**：支持在**当前上下文剩余可用百分比 (`context`)** 与**模型配额剩余百分比 (`quota`)** 之间切换，支持 `quotaCycleMode`（`auto` 自动 / `5h` 5 小时配额 / `weekly` 周配额）按需查看；随剩余容量动态变色提示（🔵 `>30%` 元气满满 · 🟡 `≤30%` 注意补水 · 🔴 `≤10%` 快见底啦）；当上下文余量 **`≤20%`（黄色提醒）** 或 **`≤10%`（红色紧急告警）** 时，支持一键点击横幅或 `/compact` 向当前对话精准填入 `/compact`。
 - **每轮对话 Token 徽章 (`turnBadges`)**：在每轮 AI 回复底部展示 `#T{n}` 模型名、上下文总量与本轮增量、输出与思考 Token、工具调用次数、子代理汇总、输出速率（`tok/s`）及缓存命中率。
-- **4 标签页深度遥测浮窗**：支持上下文拆分、对话轮次、工具与子代理统计、模型配额池剩余百分比与 5h / 周重置倒计时 ⏳。
+- **4 标签页深度遥测浮窗**：支持上下文拆分、对话轮次、工具与子代理统计、模型配额池剩余百分比。客户端提供重置时间时，显示 5h / 周重置倒计时 ⏳。
 - **可选环绕式 HUD**：提供 `hudTopBar`、`hudBottomBar`、`hudRimProgress`（配合 `hudRimSource`: `auto` / `context` / `quota`）、`hudFooterChip`、`hudCompact` 五项可折叠增强开关，默认关闭，按需启用。
 
 ### 🦀 5. 像素螃蟹小跟班 `Clawd` (`mascot`)
@@ -165,9 +161,9 @@ Clawd 是由 [crab-assets.js](crab-assets.js) 与 [mascot-core.js](mascot-core.j
   - Linux：`${XDG_CONFIG_HOME:-~/.config}/Antigravity/DevToolsActivePort`
 
 > [!IMPORTANT]
-> **Antigravity 2.33.0+ CDP 自动接管说明**：
-> - 从 `2.33.0` 起，Antigravity 不再默认开启 CDP。本插件默认启用 `"autoRelaunchWithCdp": true`——当你直接点击桌面或程序坞的**原版 Antigravity** 启动时，原生插件宿主检测到当前未开启 CDP 且未携带 `--remote-debugging-port` 参数，会自动安全温和重启一次并附加 `--remote-debugging-port=0`（内置退避与熔断保护）；你也可以随时在右侧 **`Claude Style` 控制室** 点击「立即重启启用」，或手动带参启动 `Antigravity --remote-debugging-port=0`。
-> - 如需关闭自动重启，可在 `config.json` 或控制室中将 `autoRelaunchWithCdp` 设为 `false`。
+> **Antigravity 2.33.0+ 的 CDP 启用方式**
+> - Antigravity 默认关闭 CDP。等当前任务完成并保存编辑后，可从 Claude Style 控制室确认重启，也可自行带调试参数启动。
+> - `autoRelaunchWithCdp` 默认关闭。主动启用后，插件只有在本地状态能确认当前没有任务时才会自动重启。
 
 > [!TIP]
 > **Windows 非 TUN / 进程级代理环境使用提示**（对 TUN 或直连用户零影响）：
@@ -182,38 +178,29 @@ Clawd 是由 [crab-assets.js](crab-assets.js) 与 [mascot-core.js](mascot-core.j
 ---
 
 <a id="快速开始"></a>
-## 🚀 快速开始（一串命令部署 · 零安装器）
+## 🚀 快速开始
 
-> [!IMPORTANT]
-> **零后台进程 · 纯原生插件 · 一串命令秒级安装与升级**：
-> - 从 `v4.0.0` 起全面弃用 `.exe` / `.dmg` 二进制安装包，改为 **Windows PowerShell / macOS & Linux Shell 零依赖一键命令**直接部署至 `~/.gemini/config/plugins/agy-claude-style` 并自动启用。
-> - 安装与升级会自动保留 `~/.gemini/antigravity/plugin_data/agy-claude-style/config.json` 与 `wallpapers/` 动态壁纸库，同时自动迁移旧版配置并清理旧版外部 Watcher、开机自启与安装器残留。
+从 [GitHub Releases](https://github.com/0DNANCY/agy-claude-style/releases) 下载指定版本的 ZIP 和同一发布中的 `SHA256SUMS.txt`。核对 ZIP 的 SHA-256 后，解压并在解压目录运行对应的安装脚本。脚本会先验证归档和清单，完整暂存后切换目录。重启 Antigravity 后加载新版本。
 
-### 🪟 Windows (PowerShell 一键安装 / 卸载)
+### 🪟 Windows
 
 ```powershell
-# 一键安装或升级到最新版（无需 Git / 无需外部 Node.js）
-irm https://raw.githubusercontent.com/0DNANCY/agy-claude-style/main/install.ps1 | iex
+Get-FileHash -Algorithm SHA256 -LiteralPath ../agy-claude-style-vX.Y.Z.zip
+.\install.ps1 -ArchivePath ../agy-claude-style-vX.Y.Z.zip
+# 卸载
+.\install.ps1 -Uninstall
 ```
 
-卸载插件（保留你的 `config.json` 与本地壁纸）：
-```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/0DNANCY/agy-claude-style/main/install.ps1))) -Uninstall
-```
-
----
-
-### 🍎 macOS / 🐧 Linux (Shell 一键安装 / 卸载)
+### 🍎 macOS / 🐧 Linux
 
 ```bash
-# 一键安装或升级到最新版（无需 Git / 无需外部 Node.js）
-curl -fsSL https://raw.githubusercontent.com/0DNANCY/agy-claude-style/main/install.sh | bash
+shasum -a 256 ../agy-claude-style-vX.Y.Z.zip
+bash install.sh --archive ../agy-claude-style-vX.Y.Z.zip
+# 卸载
+bash install.sh --uninstall
 ```
 
-卸载插件（保留你的 `config.json` 与本地壁纸）：
-```bash
-curl -fsSL https://raw.githubusercontent.com/0DNANCY/agy-claude-style/main/install.sh | bash -s -- --uninstall
-```
+安装和升级会保留插件数据目录中的配置与壁纸。使用 macOS 或 Linux 安装脚本时，系统需要 Bash、Python 3 或 Node.js 提供的 JSON 读取能力，以及 unzip 或 Python 3 的 ZIP 解包能力。
 
 ---
 
@@ -303,7 +290,7 @@ npm run setup      # 部署并启用原生插件（npm run status 查看状态�
 | `proxyForceHttp1` | `boolean` | `true` | 🔌 注入 `GODEBUG=http2client=0` 避免部分代理链路下的 HTTP/2 断流 |
 | `proxyColdStartAlert` | `boolean` | `true` | 🚨 代理未就绪导致连接异常时给出冷启动提醒 |
 | `autoRelaunchWithCdp` | `boolean` | `true` | 🔄 Antigravity 2.33.0+ 运行中未开 CDP 时自动温和重启并附加 `--remote-debugging-port=0` |
-| `autoCheckUpdate` | `boolean` | `true` | 🆕 打开控制室或外观设置时按 6 小时周期静默检查 GitHub 最新 Release（支持面板内一键热升级，CLI 可运行 `npm run check-update` / `npm run update`） |
+| `autoCheckUpdate` | `boolean` | `true` | 🆕 打开控制室或外观设置时按 6 小时周期静默检查 GitHub 最新 Release（可在面板或 CLI 安装升级，重启 Antigravity 后加载） |
 | `pollIntervalMs` | `integer`（`250`–`60000`，UI 下限 `1000`） | `2500` | ⏱️ UI 遥测轮询间隔（毫秒） |
 
 ### 🛡️ 热更新、配置合并与宿主协同安全机制

@@ -1,10 +1,14 @@
 // Shared zero-dependency update checker, safe pure-Node ZIP extractor,
-// atomic in-place plugin upgrader, and Language Server hot-reloader for AGY Claude Style.
+// and source package updater for AGY Claude Style.
 import { execFile, execFileSync, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import dns from 'node:dns';
 import {
   copyFileSync,
+  cpSync,
   existsSync,
+  lstatSync,
+  mkdtempSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -16,11 +20,10 @@ import {
 import http from 'node:http';
 import https from 'node:https';
 import os from 'node:os';
-import { dirname, join, resolve, sep } from 'node:path';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 import tls from 'node:tls';
 import { promisify } from 'node:util';
 import zlib from 'node:zlib';
-import { callLsRpcWithRecovery } from './ls-discovery.mjs';
 import { isPidAlive } from './sidecar-owner.mjs';
 
 try {
@@ -94,9 +97,9 @@ function writeAtomicJson(filePath, obj) {
 
 export function getPlatformInstallCommand(platform = process.platform) {
   if (platform === 'win32') {
-    return `irm https://raw.githubusercontent.com/${REPO_OWNER}/${REPO_NAME}/main/install.ps1 | iex`;
+    return 'node "$env:USERPROFILE/.gemini/config/plugins/agy-claude-style/scripts/cli.mjs" update';
   }
-  return `curl -fsSL https://raw.githubusercontent.com/${REPO_OWNER}/${REPO_NAME}/main/install.sh | bash`;
+  return 'node "$HOME/.gemini/config/plugins/agy-claude-style/scripts/cli.mjs" update';
 }
 
 export function normalizeSemver(raw = '') {
@@ -155,7 +158,7 @@ export function isAllowedRemoteUrl(rawUrl, { allowCustomUrlForTest = false } = {
     if (allowCustomUrlForTest) {
       return parsed.protocol === 'http:' || parsed.protocol === 'https:';
     }
-    if (parsed.protocol !== 'https:') return false;
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return false;
     return ALLOWED_REMOTE_HOSTS.has(parsed.hostname.toLowerCase());
   } catch {
     return false;
@@ -166,6 +169,45 @@ export function buildDeterministicZipUrl(version) {
   const clean = String(version || '').trim().replace(/^v/i, '');
   if (!clean) return `${REPO_URL}/archive/refs/heads/main.zip`;
   return `${REPO_URL}/releases/download/v${clean}/agy-claude-style-v${clean}.zip`;
+}
+
+async function readUpdateBody(response, limit) {
+  if (Number(response.headers?.get?.('content-length')) > limit) throw new Error('Update response is too large');
+  if (!response.body?.getReader) {
+    const data = Buffer.from(await response.arrayBuffer());
+    if (data.length > limit) throw new Error('Update response is too large');
+    return data;
+  }
+  const reader = response.body.getReader();
+  let size = 0;
+  const pieces = [];
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > limit) {
+        await reader.cancel().catch(() => {});
+        throw new Error('Update response is too large');
+      }
+      pieces.push(Buffer.from(value));
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(pieces, size);
+}
+
+async function readReleaseChecksum(downloadUrl, fetchOpts) {
+  const checksumUrl = new URL('SHA256SUMS.txt', downloadUrl);
+  const response = await fetchRemote(checksumUrl.href, {}, fetchOpts);
+  if (!response.ok) throw new Error('Official release checksum is unavailable');
+  const body = (await readUpdateBody(response, 64 * 1024)).toString('utf8');
+  const archiveName = new URL(downloadUrl).pathname.split('/').pop();
+  const matches = body.split(/\r?\n/).map((line) => /^([a-f0-9]{64})[ \t]+\*?([^\s]+)$/i.exec(line.trim()))
+    .filter((entry) => entry && entry[2] === archiveName);
+  if (matches.length !== 1) throw new Error('Missing or ambiguous SHA-256 for the selected release asset');
+  return matches[0][1].toLowerCase();
 }
 
 function buildReleaseNotesPreview(body = '', maxLen = 1200) {
@@ -473,19 +515,28 @@ async function fetchRemote(url, opts = {}, { fetchFn = globalThis.fetch, proxyCo
   }
 
   try {
-    const res = await fetchFn(url, {
-      method: opts.method || 'GET',
-      redirect: opts.redirect || 'follow',
-      headers: {
-        'User-Agent': 'agy-claude-style-updater/4.0.0',
-        ...(opts.headers || {}),
-      },
-      signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(timeoutMs) : undefined,
-    });
-    if (res?.url && !isAllowedRemoteUrl(res.url, { allowCustomUrlForTest })) {
-      throw new Error(`Disallowed redirect target: ${res.url}`);
+    const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(timeoutMs) : undefined;
+    let currentUrl = url;
+    for (let redirects = 0; redirects <= 5; redirects += 1) {
+      const res = await fetchFn(currentUrl, {
+        method: opts.method || 'GET',
+        redirect: 'manual',
+        headers: {
+          'User-Agent': 'agy-claude-style-updater/4.0.0',
+          ...(opts.headers || {}),
+        },
+        signal,
+      });
+      if (res?.url && !isAllowedRemoteUrl(res.url, { allowCustomUrlForTest })) {
+        throw new Error('Disallowed update response origin');
+      }
+      const location = res?.headers?.get?.('location');
+      if (opts.redirect === 'manual' || !location || ![301, 302, 303, 307, 308].includes(res.status)) return res;
+      currentUrl = new URL(location, currentUrl).href;
+      if (!isAllowedRemoteUrl(currentUrl, { allowCustomUrlForTest })) throw new Error('Disallowed update redirect origin');
+      await res.body?.cancel?.().catch(() => {});
     }
-    return res;
+    throw new Error('Too many update redirects');
   } catch (err) {
     if (!hasExplicitFetch && hasEnvProxyConfigured() && String(url).startsWith('https://') && isAllowedRemoteUrl(url)) {
       try {
@@ -926,21 +977,101 @@ export function extractZipBufferSafe(
   return { manifest, files };
 }
 
-function writeBinaryAtomic(destPath, data) {
-  const dir = dirname(destPath);
-  mkdirSync(dir, { recursive: true });
-  const tmp = `${destPath}.tmp.${process.pid}.${Date.now()}`;
+const REQUIRED_PLUGIN_FILES = [
+  'plugin.json', 'mcp_config.json', 'plugin/mcp-host.js', 'cdp.js', 'inject.js', 'ui-runtime.js',
+  'sidecars/panel/sidecar.json', 'sidecars/panel/main.mjs',
+];
+
+function acquirePluginInstallLock(lock) {
+  const pid = String(process.pid);
   try {
-    writeFileSync(tmp, data);
-    renameSync(tmp, destPath);
+    writeFileSync(lock, pid, { flag: 'wx', mode: 0o600 });
   } catch (err) {
+    if (err.code !== 'EEXIST') throw err;
+    const recovery = lock + '.recovery';
+    writeFileSync(recovery, pid, { flag: 'wx', mode: 0o600 });
     try {
-      writeFileSync(destPath, data);
-    } catch {
-      try { if (existsSync(tmp)) unlinkSync(tmp); } catch {}
+      const owner = Number(readFileSync(lock, 'utf8').trim());
+      if (!Number.isSafeInteger(owner) || owner <= 0 || isPidAlive(owner)) {
+        throw new Error('Another plugin installation is in progress');
+      }
+      unlinkSync(lock);
+      writeFileSync(lock, pid, { flag: 'wx', mode: 0o600 });
+    } finally {
+      unlinkSync(recovery);
+    }
+  }
+}
+
+export function replacePluginDirectory(installDir, files, { renamePath = renameSync } = {}) {
+  if (!installDir) throw new Error('Missing plugin installation directory');
+  const root = resolve(installDir);
+  const parent = dirname(root);
+  if (root === parent) throw new Error('Refusing to install at a filesystem root');
+  const workDir = join(parent, `.${basename(root)}.update`);
+  const backup = join(workDir, 'previous');
+  const lock = join(workDir, 'lock');
+  const names = new Set(files.map((file) => file.name));
+  const relativeNames = new Set(files.map((file) => file.name.toLowerCase()));
+  if (relativeNames.size !== files.length || REQUIRED_PLUGIN_FILES.some((file) => !names.has(file))) {
+    throw new Error('Duplicate or missing required files in plugin payload');
+  }
+  const manifest = JSON.parse(files.find((file) => file.name === 'plugin.json').data.toString('utf8'));
+  if (manifest.name !== REPO_NAME || !normalizeSemver(manifest.version)) throw new Error('Invalid plugin payload identity');
+  mkdirSync(workDir, { recursive: true });
+  if (!lstatSync(workDir).isDirectory()) throw new Error('Unsafe plugin staging directory');
+  acquirePluginInstallLock(lock);
+  let stage;
+  try {
+    if (!existsSync(root) && existsSync(backup)) renamePath(backup, root);
+    if (existsSync(root)) {
+      if (!lstatSync(root).isDirectory() || isGitCheckoutDir(root)) throw new Error('Unsafe plugin installation directory');
+      const items = readdirSync(root);
+      if (items.length > 0) {
+        const oldManifest = join(root, 'plugin.json');
+        if (!items.includes('plugin.json') || !lstatSync(oldManifest).isFile() ||
+          JSON.parse(readFileSync(oldManifest, 'utf8'))?.name !== REPO_NAME) {
+          throw new Error('Refusing to replace a directory without an installed plugin');
+        }
+      }
+    }
+    if (existsSync(backup)) rmSync(backup, { recursive: true });
+    stage = mkdtempSync(join(workDir, 'stage-'));
+    for (const file of files) {
+      const dest = resolve(stage, file.name);
+      if (!dest.startsWith(stage + sep)) throw new Error('Unsafe plugin payload path');
+      mkdirSync(dirname(dest), { recursive: true });
+      writeFileSync(dest, file.data, { flag: 'wx' });
+    }
+    for (const name of ['config.json', 'wallpapers']) {
+      const existing = join(root, name);
+      if (!existsSync(existing) || lstatSync(existing).isSymbolicLink()) continue;
+      cpSync(existing, join(stage, name), { recursive: true, force: false, errorOnExist: true });
+    }
+    const previousFiles = existsSync(root)
+      ? readdirSync(root, { withFileTypes: true, recursive: true })
+          .filter((entry) => entry.isFile())
+          .map((entry) => resolve(entry.parentPath || entry.path, entry.name).slice(root.length + 1).split(sep).join('/'))
+      : [];
+    const prunedCount = previousFiles.filter((name) =>
+      name !== 'config.json' && !name.startsWith('wallpapers/') && !relativeNames.has(name.toLowerCase())
+    ).length;
+    if (existsSync(root)) renamePath(root, backup);
+    try {
+      renamePath(stage, root);
+    } catch (err) {
+      if (existsSync(backup)) renamePath(backup, root);
       throw err;
     }
-    try { if (existsSync(tmp)) unlinkSync(tmp); } catch {}
+    if (existsSync(backup)) {
+      try { rmSync(backup, { recursive: true }); } catch {}
+    }
+    return { prunedCount };
+  } finally {
+    if (stage && existsSync(stage)) {
+      try { rmSync(stage, { recursive: true }); } catch {}
+    }
+    unlinkSync(lock);
   }
 }
 
@@ -1096,43 +1227,6 @@ export function cleanupLegacyExternalArtifacts({
   return { cleaned: removed.length > 0, count: removed.length, removed };
 }
 
-export function pruneStalePluginFiles(installDir, validRelativePaths) {
-  const resolvedRoot = resolve(installDir || '');
-  if (!resolvedRoot || !existsSync(resolvedRoot) || isGitCheckoutDir(resolvedRoot)) {
-    return { prunedCount: 0, prunedFiles: [] };
-  }
-  const validSet = validRelativePaths instanceof Set ? validRelativePaths : new Set(validRelativePaths || []);
-  if (validSet.size === 0) return { prunedCount: 0, prunedFiles: [] };
-
-  const prunedFiles = [];
-  const walk = (absDir, relPrefix) => {
-    const entries = readdirSync(absDir, { withFileTypes: true });
-    for (const entry of entries) {
-      const rel = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
-      const abs = join(absDir, entry.name);
-      if (entry.isDirectory()) {
-        if (entry.name === 'wallpapers' || entry.name === '.git') continue;
-        walk(abs, rel);
-        try {
-          if (readdirSync(abs).length === 0) {
-            rmSync(abs, { recursive: true, force: true });
-          }
-        } catch {}
-      } else if (entry.isFile()) {
-        if (entry.name === 'config.json') continue;
-        if (!validSet.has(rel)) {
-          try {
-            unlinkSync(abs);
-            prunedFiles.push(rel);
-          } catch {}
-        }
-      }
-    }
-  };
-  walk(resolvedRoot, '');
-  return { prunedCount: prunedFiles.length, prunedFiles };
-}
-
 export function terminateStaleOwnedMcpHosts({
   installDir = '',
   stateDir = '',
@@ -1211,8 +1305,8 @@ export async function applyPluginUpdate({
   timeoutMs = 45000,
   env = process.env,
 } = {}) {
-  const resolvedInstallDir = resolve(installDir || '');
-  if (!resolvedInstallDir) throw new Error('Missing plugin install directory');
+  if (!installDir) throw new Error('Missing plugin install directory');
+  const resolvedInstallDir = resolve(installDir);
 
   if (isGitCheckoutDir(resolvedInstallDir) && !allowGitOverwrite) {
     return {
@@ -1223,10 +1317,10 @@ export async function applyPluginUpdate({
   }
 
   const previousVersion = resolveInstalledVersion(resolvedInstallDir);
-  let resolvedUrl = String(downloadUrl || '').trim();
+  let selectedVersion = String(targetVersion || '').trim().replace(/^v/, '');
   let checkInfo = null;
 
-  if (!resolvedUrl) {
+  if (!selectedVersion) {
     checkInfo = await checkForUpdates({
       currentVersion: previousVersion,
       installDir: resolvedInstallDir,
@@ -1239,7 +1333,7 @@ export async function applyPluginUpdate({
     if (!checkInfo.ok) {
       return { ok: false, error: checkInfo.error || '无法获取最新版本下载地址' };
     }
-    if (!checkInfo.hasUpdate && !targetVersion) {
+    if (!checkInfo.hasUpdate) {
       return {
         ok: true,
         alreadyLatest: true,
@@ -1250,39 +1344,31 @@ export async function applyPluginUpdate({
         legacyCleaned: 0,
       };
     }
-    resolvedUrl = targetVersion ? buildDeterministicZipUrl(targetVersion) : checkInfo.downloadUrl;
+    selectedVersion = checkInfo.latestVersion;
   }
+  if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(selectedVersion)) throw new Error('Invalid target release version');
+  if (compareSemver(selectedVersion, previousVersion) < 0) throw new Error('Plugin downgrade is not allowed');
 
-  const res = await fetchRemote(
-    resolvedUrl,
-    { headers: { Accept: 'application/octet-stream, application/zip, */*' } },
-    { fetchFn, proxyConfig, allowCustomUrlForTest, timeoutMs }
-  );
+  const resolvedUrl = allowCustomUrlForTest && downloadUrl
+    ? String(downloadUrl).trim()
+    : buildDeterministicZipUrl(selectedVersion);
+  const transport = { fetchFn, proxyConfig, allowCustomUrlForTest, timeoutMs };
+  const expectedHash = await readReleaseChecksum(resolvedUrl, transport);
+  const res = await fetchRemote(resolvedUrl, { headers: { Accept: 'application/zip, application/octet-stream' } }, transport);
   if (!res || !res.ok) {
     throw new Error(`下载更新包失败: HTTP ${res?.status || 'ERR'}`);
   }
-  const arrBuf = await res.arrayBuffer();
-  const zipBuf = Buffer.from(arrBuf);
+  const zipBuf = await readUpdateBody(res, MAX_ZIP_BYTES);
+  if (createHash('sha256').update(zipBuf).digest('hex') !== expectedHash) throw new Error('Release SHA-256 verification failed');
   const { manifest, files } = extractZipBufferSafe(zipBuf);
-
-  mkdirSync(resolvedInstallDir, { recursive: true });
-  const installRootPrefix = resolvedInstallDir.endsWith(sep) ? resolvedInstallDir : `${resolvedInstallDir}${sep}`;
-  const validRelPaths = new Set();
-  for (const entry of files) {
-    const destPath = resolve(resolvedInstallDir, entry.name);
-    if (!destPath.startsWith(installRootPrefix)) {
-      throw new Error(`Unsafe target path rejected: ${entry.name}`);
-    }
-    writeBinaryAtomic(destPath, entry.data);
-    validRelPaths.add(entry.name);
-  }
+  if (manifest.version !== selectedVersion) throw new Error('Release manifest does not match the selected version');
+  const installResult = replacePluginDirectory(resolvedInstallDir, files);
 
   const legacyRes = cleanupLegacyExternalArtifacts({
     installDir: resolvedInstallDir,
     stateDir,
     env,
   });
-  const pruneRes = pruneStalePluginFiles(resolvedInstallDir, validRelPaths);
 
   if (stateDir) {
     mkdirSync(stateDir, { recursive: true });
@@ -1311,129 +1397,9 @@ export async function applyPluginUpdate({
     previousVersion,
     updatedVersion: String(manifest.version),
     fileCount: files.length,
-    prunedCount: pruneRes.prunedCount,
+    prunedCount: installResult.prunedCount,
     legacyCleanedCount: legacyRes.count,
     installDir: resolvedInstallDir,
-  };
-}
-
-function callDaemonRpcLoopback(daemon, method, body, timeoutMs = 2500) {
-  return new Promise((resolvePromise) => {
-    const payload = JSON.stringify(body || {});
-    const req = http.request(
-      {
-        hostname: '127.0.0.1',
-        port: Number(daemon.httpPort),
-        path: `/exa.language_server_pb.LanguageServerService/${method}`,
-        method: 'POST',
-        agent: false,
-        timeout: timeoutMs,
-        headers: {
-          'Content-Type': 'application/json',
-          'Connect-Protocol-Version': '1',
-          'x-codeium-csrf-token': daemon.csrfToken,
-          'x-antigravity-csrf-token': daemon.csrfToken,
-          'Content-Length': Buffer.byteLength(payload),
-        },
-      },
-      (res) => {
-        try { res.resume(); } catch {}
-        resolvePromise(res.statusCode >= 200 && res.statusCode < 300);
-      }
-    );
-    req.on('timeout', () => {
-      try { req.destroy(); } catch {}
-      resolvePromise(false);
-    });
-    req.on('error', () => resolvePromise(false));
-    req.end(payload);
-  });
-}
-
-function discoverDaemonRecords(env = process.env) {
-  const testRoot = String(env.AGY_CS_TEST_SYSTEM_ROOT || '').trim();
-  if (testRoot) return [];
-  const geminiDir = String(env.ANTIGRAVITY_GEMINI_DIR || '').trim() || join(os.homedir(), '.gemini');
-  const daemonDir = join(geminiDir, 'antigravity', 'daemon');
-  if (!existsSync(daemonDir)) return [];
-  const out = [];
-  for (const name of readdirSync(daemonDir)) {
-    if (!name.endsWith('.json')) continue;
-    try {
-      const doc = JSON.parse(readFileSync(join(daemonDir, name), 'utf8'));
-      const pid = Number(doc?.pid);
-      const httpPort = Number(doc?.httpPort);
-      const csrfToken = String(doc?.csrfToken || '').trim();
-      if (Number.isInteger(pid) && pid > 0 && Number.isInteger(httpPort) && httpPort > 0 && csrfToken && isPidAlive(pid)) {
-        out.push({ pid, httpPort, csrfToken });
-      }
-    } catch {}
-  }
-  return out;
-}
-
-export async function triggerHotReloadAfterUpdate({
-  env = process.env,
-  injectOnceFn = null,
-  installDir = '',
-  stateDir = '',
-  cdpModule = null,
-} = {}) {
-  const staleRes = terminateStaleOwnedMcpHosts({
-    installDir,
-    stateDir,
-    excludePid: process.pid,
-    cdpModule,
-  });
-
-  let lsReloaded = false;
-  const disableBody = {
-    plugins: { [REPO_NAME]: { enabled: false } },
-    sidecars: { [`${REPO_NAME}/panel`]: { enabled: false } },
-  };
-  const enableBody = {
-    plugins: { [REPO_NAME]: { enabled: true } },
-    sidecars: { [`${REPO_NAME}/panel`]: { enabled: true } },
-  };
-
-  const daemons = discoverDaemonRecords(env);
-  if (daemons.length > 0) {
-    let disabledAny = false;
-    for (const d of daemons) {
-      if (await callDaemonRpcLoopback(d, 'JetboxWriteState', disableBody)) disabledAny = true;
-    }
-    if (disabledAny) await new Promise((r) => setTimeout(r, 350));
-    for (const d of daemons) {
-      if (await callDaemonRpcLoopback(d, 'JetboxWriteState', enableBody)) lsReloaded = true;
-    }
-  }
-
-  if (!lsReloaded && String(env.ANTIGRAVITY_LS_ADDRESS || '').trim() !== 'test.invalid') {
-    try {
-      const dis = await callLsRpcWithRecovery('exa.language_server_pb.LanguageServerService', 'JetboxWriteState', disableBody, {
-        timeoutMs: 2000,
-      });
-      if (dis?.ok) await new Promise((r) => setTimeout(r, 350));
-      const en = await callLsRpcWithRecovery('exa.language_server_pb.LanguageServerService', 'JetboxWriteState', enableBody, {
-        timeoutMs: 2000,
-      });
-      if (en?.ok) lsReloaded = true;
-    } catch {}
-  }
-
-  let reinjected = false;
-  if (typeof injectOnceFn === 'function') {
-    try {
-      await injectOnceFn();
-      reinjected = true;
-    } catch {}
-  }
-
-  return {
-    ok: lsReloaded || reinjected,
-    lsReloaded,
-    reinjected,
-    killedStaleHosts: staleRes.killedCount,
   };
 }
 
@@ -1564,16 +1530,14 @@ export function createUpdateManager({
     }
   }
 
-  async function apply({ targetVersion = '', downloadUrl = '' } = {}) {
+  async function apply({ targetVersion = '' } = {}) {
     if (inflightApply) return inflightApply;
     inflightApply = (async () => {
       const cfg = typeof readConfigFn === 'function' ? readConfigFn() : null;
       const snap = getStatusSnapshot();
-      const chosenUrl = String(downloadUrl || (targetVersion ? buildDeterministicZipUrl(targetVersion) : snap.downloadUrl) || '');
       const res = await applyPluginUpdate({
         installDir,
         stateDir,
-        downloadUrl: chosenUrl,
         targetVersion: targetVersion || snap.latestVersion,
         fetchFn,
         proxyConfig: cfg,

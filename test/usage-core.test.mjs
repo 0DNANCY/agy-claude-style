@@ -1058,7 +1058,7 @@ test('analyzeActiveConversation applies live post-compaction contextWindowUsage 
       estimatedAfterCompaction: true,
       tokenGroups: [
         { name: 'System Prompt', type: 1, numTokens: 4600, children: [] },
-        { name: 'Chat Messages', type: 7, numTokens: 20000, children: [] },
+        { name: 'Chat Messages', type: 7, numTokens: 20000, children: [{ name: '2: CHECKPOINT', numTokens: 6624 }] },
       ],
     },
   };
@@ -1067,6 +1067,21 @@ test('analyzeActiveConversation applies live post-compaction contextWindowUsage 
   assert.equal(compacted.maxContextTokens, 512000);
   assert.equal(compacted.sysTokens, 4600);
   assert.equal(compacted.msgTokens, 20000);
+  assert.equal(compacted.toolResultsTokens, 0);
+  assert.ok(!compacted.toolBreakdown.some((tool) => tool.name === 'CHECKPOINT'));
+
+  const withoutGroups = usageCore.analyzeActiveConversation({
+    ...postCompactTraj,
+    steps: [
+      baseSteps[0],
+      { step: { case: 'viewFile', value: { content: 'historic tool result '.repeat(6000) } } },
+      baseSteps[2],
+      { step: { case: 'plannerResponse', value: { response: 'post-compaction response' } } },
+    ],
+    contextWindowUsage: { ...postCompactTraj.contextWindowUsage, tokenGroups: [] },
+  });
+  assert.equal(withoutGroups.toolResultsTokens, 0);
+  assert.equal(withoutGroups.contextBreakdownIncomplete, true);
 
   // Once a newer billed request completes (gm index 1 > generatorMetadataIndex 0), real usage supersedes the estimate
   const afterNextTurnTraj = {
@@ -1119,6 +1134,16 @@ test('usage-core excludes 5h-only bucket from bWeek, requires ttft > 0 for strea
   assert.equal(info5h.bWeek, null, '5h-only model must not expose bWeek alias');
   const cycWeekly = usageCore.resolveQuotaCycle(info5h, 'weekly');
   assert.equal(cycWeekly.cycle, 'auto');
+
+  const clientQuota = usageCore.normalizeQuotaData(null, {
+    cascadeModelConfigData: {
+      clientModelGroups: [{ groupName: 'Claude', buckets: [] }],
+      clientModelConfigs: [null, { label: 'Claude Opus', quotaInfo: { remainingFraction: 0.56 } }],
+    },
+  });
+  const clientInfo = usageCore.getActiveQuotaInfo(clientQuota, 'Claude Opus');
+  assert.ok(Math.abs(clientInfo.effectiveRemainingPct - 56) < 0.001);
+  assert.equal(clientInfo.bWeek, null, 'Client data without an explicit cycle cannot imply a weekly quota');
 
   // 2. classifyCallRates drops buffered calls and computes E2E totals only when ttft > 0
   const rates = usageCore.classifyCallRates([

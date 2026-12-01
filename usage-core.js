@@ -1398,7 +1398,7 @@
             const sInfo = sIdx >= 0 ? stepInfoMap.get(sIdx) : null;
             if (kind === 'USER_INPUT') userMsgTokens += c.tokens;
             else if (kind === 'PLANNER_RESPONSE') botMsgTokens += c.tokens;
-            else toolIoTokens += c.tokens;
+            else if (kind !== 'CHECKPOINT') toolIoTokens += c.tokens;
             const label =
               sInfo && sInfo.toolName
                 ? kind === 'GENERIC'
@@ -1472,8 +1472,10 @@
         }
       }
     }
+    const contextBreakdownIncomplete = !latestBreakdown && (hasCheckpointStep || appliedCompactionEstimate);
     const postBreakdownStartIdx = Math.max(
       maxBreakdownArrIdx + 1,
+      latestCheckpointArrIdx + 1,
       appliedCompactionEstimate && !latestBreakdown ? lastMeasuredStepIdx + 1 : 0
     );
     if (contextUsed > sysTokens + toolsTokens + msgTokens && steps.length - 1 >= postBreakdownStartIdx) {
@@ -1520,11 +1522,12 @@
       }
       const totalPostWeight = postChatWeight + postToolWeight;
       if (totalPostWeight > 0) {
-        const extraTool = Math.round(extraTokens * (postToolWeight / totalPostWeight));
-        const extraChat = extraTokens - extraTool;
+        const attributable = contextBreakdownIncomplete ? Math.min(extraTokens, totalPostWeight) : extraTokens;
+        const extraTool = Math.round(attributable * (postToolWeight / totalPostWeight));
+        const extraChat = attributable - extraTool;
         const extraUser = postChatWeight > 0 ? Math.round(extraChat * (postUserWeight / postChatWeight)) : 0;
         const extraBot = extraChat - extraUser;
-        msgTokens += extraTokens;
+        msgTokens += attributable;
         toolIoTokens += extraTool;
         userMsgTokens += extraUser;
         botMsgTokens += extraBot;
@@ -1543,7 +1546,7 @@
         }
       }
     }
-    if (contextUsed > 0 && sysTokens === 0 && toolsTokens === 0 && msgTokens === 0) {
+    if (!contextBreakdownIncomplete && contextUsed > 0 && sysTokens === 0 && toolsTokens === 0 && msgTokens === 0) {
       msgTokens = contextUsed;
     }
 
@@ -1933,7 +1936,7 @@
 
     const toolMap = new Map();
     for (const mc of msgChildren) {
-      if (mc.kind === 'USER_INPUT' || mc.kind === 'PLANNER_RESPONSE') continue;
+      if (mc.kind === 'USER_INPUT' || mc.kind === 'PLANNER_RESPONSE' || mc.kind === 'CHECKPOINT') continue;
       const rawTool = mc.toolName ? mc.toolName.split(':')[0].trim() : mc.kind || 'tool';
       const entry = toolMap.get(rawTool) || { name: rawTool, count: 0, tokens: 0 };
       entry.count += 1;
@@ -1941,7 +1944,8 @@
       toolMap.set(rawTool, entry);
     }
     if (toolMap.size === 0 && stepInfoMap.size > 0) {
-      for (const [, sInfo] of stepInfoMap.entries()) {
+      for (const [stepIdx, sInfo] of stepInfoMap.entries()) {
+        if (hasCheckpointStep && resolveArrIdx(stepIdx) <= latestCheckpointArrIdx) continue;
         if (!sInfo.toolName) continue;
         const rawTool = sInfo.toolName.split(':')[0].trim();
         const entry = toolMap.get(rawTool) || { name: rawTool, count: 0, tokens: 0 };
@@ -1961,6 +1965,7 @@
       toolBreakdown,
       chatMsgTokens,
       toolResultsTokens: clampedToolResults,
+      contextBreakdownIncomplete,
       overheadTokens: Math.max(0, contextUsed - (sysTokens + toolsTokens + msgTokens)),
       lastModel: lastCall?.modelDisplayName || '',
       lastFreshInput: lastCall?.inputTokens || 0,
@@ -2159,7 +2164,11 @@
     const lang = langOrZh === undefined ? 'zh-CN' : resolveLang(langOrZh);
     const userStatus = userStatusOrState?.userStatus ? userStatusOrState.userStatus : userStatusOrState;
     const root = quotaRes?.response && typeof quotaRes.response === 'object' ? quotaRes.response : quotaRes;
-    const rawGroups = Array.isArray(root?.groups) ? root.groups : [];
+    const clientGroups = userStatus?.cascadeModelConfigData?.clientModelGroups;
+    const hasSummaryGroups = Array.isArray(root?.groups);
+    const rawGroups = hasSummaryGroups
+      ? root.groups
+      : Array.isArray(clientGroups) ? clientGroups : [];
     const mapBucket = (b) => {
       const id = String(b?.bucketId || b?.bucket_id || b?.id || '');
       const rawWin = String(b?.window || '').toLowerCase();
@@ -2177,11 +2186,11 @@
       };
     };
 
-    const groups = rawGroups.map((g) => {
-      const name = String(g.displayName || g.name || '');
-      const buckets = (g.buckets || []).map(mapBucket);
+    const groups = rawGroups.filter((g) => g && typeof g === 'object').map((g) => {
+      const name = String(g.displayName || g.groupName || g.name || '');
+      const buckets = (Array.isArray(g.buckets) ? g.buckets : []).map(mapBucket);
       const b5h = buckets.find((b) => b.window === '5h') || null;
-      const bWeek = buckets.find((b) => b.window === 'weekly') || (!b5h ? buckets[0] || null : null);
+      const bWeek = buckets.find((b) => b.window === 'weekly') || (hasSummaryGroups && !b5h ? buckets[0] || null : null);
       const enabledPcts = buckets.filter((b) => !b.disabled && typeof b.remainingPct === 'number').map((b) => b.remainingPct);
       const anyPcts = buckets.filter((b) => typeof b.remainingPct === 'number').map((b) => b.remainingPct);
       const effectiveRemainingPct = enabledPcts.length
@@ -2233,7 +2242,8 @@
       }
     }
 
-    const modelConfigs = (userStatus?.cascadeModelConfigData?.clientModelConfigs || []).map((m) => ({
+    const rawModelConfigs = userStatus?.cascadeModelConfigData?.clientModelConfigs;
+    const modelConfigs = (Array.isArray(rawModelConfigs) ? rawModelConfigs : []).filter(Boolean).map((m) => ({
       label: String(m.label || ''),
       modelIdStr: String(m.modelId || ''),
       modelNum: Number(m.modelOrAlias?.choice?.value || 0),
@@ -2245,16 +2255,18 @@
       resetSeconds: Math.floor(tsSec(m.quotaInfo?.resetTime)),
     }));
 
-    if (groups.length === 0 && modelConfigs.length > 0) {
+    const hasPoolPercentages = groups.some((group) => Number.isFinite(group.effectiveRemainingPct));
+    if (modelConfigs.length > 0 && (groups.length === 0 || (!root && !hasPoolPercentages))) {
+      groups.length = 0;
       const seenFamilies = new Map();
       for (const mc of modelConfigs) {
-        if (mc.disabled || typeof mc.remainingPct !== 'number') continue;
+        if (mc.disabled || !Number.isFinite(mc.remainingPct)) continue;
         const family = mc.label.replace(/\s*\((?:Low|Medium|High|XHigh|Max)\)\s*$/i, '').trim() || mc.label;
         if (!seenFamilies.has(family)) {
-          const bWeek = {
+          const modelQuota = {
             id: mc.modelIdStr || 'model',
             name: family,
-            window: 'weekly',
+            window: '',
             disabled: false,
             remainingPct: mc.remainingPct,
             resetSeconds: mc.resetSeconds,
@@ -2265,9 +2277,9 @@
             name: family,
             groupName: family,
             desc: '',
-            buckets: [bWeek],
+            buckets: [modelQuota],
             b5h: null,
-            bWeek,
+            bWeek: null,
             effectiveRemainingPct: mc.remainingPct,
           });
         }
@@ -2344,7 +2356,9 @@
 
     if (preferred && preferred.buckets.length > 0) {
       const b5h = preferred.buckets.find((b) => b.window === '5h') || null;
-      const bWeek = preferred.buckets.find((b) => b.window === 'weekly') || preferred.buckets.find((b) => b !== b5h) || null;
+      const bWeek = preferred.bWeek !== undefined
+        ? preferred.bWeek
+        : preferred.buckets.find((b) => b.window === 'weekly') || preferred.buckets.find((b) => b !== b5h) || null;
       const enabledPcts = preferred.buckets
         .filter((b) => !b.disabled && typeof b.remainingPct === 'number')
         .map((b) => b.remainingPct);
@@ -2371,14 +2385,7 @@
       return {
         groupName: matchedModel.label,
         b5h: null,
-        bWeek: {
-          id: matchedModel.modelIdStr || 'model',
-          name: matchedModel.label,
-          window: 'weekly',
-          disabled: matchedModel.disabled,
-          remainingPct: matchedModel.remainingPct,
-          resetSeconds: matchedModel.resetSeconds,
-        },
+        bWeek: null,
         buckets: [],
         effectiveRemainingPct: matchedModel.remainingPct,
         modelQuotaPct: matchedModel.remainingPct,

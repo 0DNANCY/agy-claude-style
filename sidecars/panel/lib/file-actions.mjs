@@ -1,9 +1,9 @@
 // Local file actions helper for AGY Claude Style file context menu.
 // Strictly validates file:// URIs and local filesystem paths (no shell interpolation).
 import { execFile, spawn } from 'node:child_process';
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, isAbsolute, join, posix, resolve, win32 } from 'node:path';
+import { dirname, extname, isAbsolute, join, posix, resolve, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
@@ -13,6 +13,11 @@ const LINE_COL_ANCHOR_RE = /#(?:L?\d+(?::C?\d+)?(?:-L?\d+(?::C?\d+)?)?)$/i;
 const PARSE_ANCHOR_RE = /#L?(\d+)(?::C?(\d+))?(?:-L?\d+(?::C?\d+)?)?$/i;
 const LOOPBACK_HOSTS = new Set(['', 'localhost', '127.0.0.1', '[::1]', '::1']);
 const WIN_CMD_UNSAFE_RE = /[\r\n"&|<>^%!]/;
+const DEFAULT_DOCUMENT_EXTS = new Set([
+  '.txt', '.md', '.csv', '.log', '.pdf', '.png', '.jpeg', '.jpg', '.gif', '.webp',
+  '.docx', '.xlsx', '.pptx', '.odt', '.ods', '.odp',
+]);
+const DESKTOP_BUNDLE_EXTS = new Set(['.app', '.bundle', '.pkg', '.workflow']);
 
 export function stripLineColAnchor(raw = '') {
   return String(raw || '').replace(LINE_COL_ANCHOR_RE, '');
@@ -90,16 +95,21 @@ export function inspectLocalPath(rawUri = '', { platform = process.platform } = 
 export async function openLocalFile(rawUri, { platform = process.platform, execFn = execFileAsync } = {}) {
   const info = inspectLocalPath(rawUri, { platform });
   if (!info.exists) throw new Error(`File not found: ${info.path}`);
+  const targetPath = resolveLocalFilePath(realpathSync(info.path), { platform });
+  const extension = extname(targetPath).toLowerCase();
+  if (info.isDirectory ? DESKTOP_BUNDLE_EXTS.has(extension) : !DEFAULT_DOCUMENT_EXTS.has(extension)) {
+    throw new Error('Choose an explicit editor for this file type');
+  }
   if (platform === 'darwin') {
-    await execFn('/usr/bin/open', [info.path], { timeout: 5000 });
+    await execFn('/usr/bin/open', [targetPath], { timeout: 5000 });
   } else if (platform === 'win32') {
     await execFn(
       'powershell.exe',
       ['-NoProfile', '-NonInteractive', '-Command', 'Start-Process -FilePath $env:AGY_FILE_PATH'],
-      { timeout: 5000, windowsHide: true, env: { ...process.env, AGY_FILE_PATH: info.path } }
+      { timeout: 5000, windowsHide: true, env: { ...process.env, AGY_FILE_PATH: targetPath } }
     );
   } else {
-    await execFn('xdg-open', [info.path], { timeout: 5000 });
+    await execFn('xdg-open', [targetPath], { timeout: 5000 });
   }
   return { ok: true, path: info.path };
 }

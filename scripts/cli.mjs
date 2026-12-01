@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 // Cross-platform zero-dependency CLI for AGY Claude Style (install / uninstall / status).
 import fs from 'node:fs';
-import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -13,7 +12,7 @@ import {
   checkForUpdates,
   cleanupLegacyExternalArtifacts,
   isGitCheckoutDir,
-  pruneStalePluginFiles,
+  replacePluginDirectory,
   resolveInstalledVersion,
   terminateStaleOwnedMcpHosts,
 } from '../sidecars/panel/lib/updater.mjs';
@@ -93,91 +92,6 @@ function stripDeprecatedAndCopyConfig(srcPath, destPath) {
   } catch {
     return false;
   }
-}
-
-function isPidAlive(pid) {
-  if (!Number.isInteger(pid) || pid <= 0) return false;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (err) {
-    return err?.code === 'EPERM';
-  }
-}
-
-function discoverRunningLanguageServers(env = process.env) {
-  if (isTestSandbox(env)) return [];
-  const daemonDir = path.join(resolveGeminiDir(env), 'antigravity', 'daemon');
-  if (!fs.existsSync(daemonDir)) return [];
-  const out = [];
-  for (const entry of fs.readdirSync(daemonDir)) {
-    if (!entry.endsWith('.json')) continue;
-    try {
-      const doc = JSON.parse(fs.readFileSync(path.join(daemonDir, entry), 'utf8'));
-      const pid = Number(doc?.pid);
-      const httpPort = Number(doc?.httpPort);
-      const csrfToken = String(doc?.csrfToken || '').trim();
-      if (Number.isInteger(pid) && pid > 0 && Number.isInteger(httpPort) && httpPort > 0 && csrfToken && isPidAlive(pid)) {
-        out.push({ pid, httpPort, csrfToken });
-      }
-    } catch {}
-  }
-  return out;
-}
-
-function callLsRpc(daemon, method, body, timeoutMs = 2500) {
-  return new Promise((resolvePromise) => {
-    const payload = JSON.stringify(body || {});
-    const req = http.request(
-      {
-        hostname: '127.0.0.1',
-        port: Number(daemon.httpPort),
-        path: `/exa.language_server_pb.LanguageServerService/${method}`,
-        method: 'POST',
-        agent: false,
-        timeout: timeoutMs,
-        headers: {
-          'Content-Type': 'application/json',
-          'Connect-Protocol-Version': '1',
-          'x-codeium-csrf-token': daemon.csrfToken,
-          'x-antigravity-csrf-token': daemon.csrfToken,
-          'Content-Length': Buffer.byteLength(payload),
-        },
-      },
-      (res) => {
-        try { res.resume(); } catch {}
-        resolvePromise(res.statusCode >= 200 && res.statusCode < 300);
-      }
-    );
-    req.on('timeout', () => {
-      try { req.destroy(); } catch {}
-      resolvePromise(false);
-    });
-    req.on('error', () => resolvePromise(false));
-    req.end(payload);
-  });
-}
-
-async function setLsPluginState(daemons, enabled) {
-  if (!daemons.length) return false;
-  const body = {
-    plugins: { [PLUGIN_NAME]: { enabled } },
-    sidecars: { [SIDECAR_NAME]: { enabled } },
-  };
-  let any = false;
-  for (const d of daemons) {
-    if (await callLsRpc(d, 'JetboxWriteState', body)) any = true;
-  }
-  return any;
-}
-
-async function deleteLsPlugin(daemons) {
-  if (!daemons.length) return false;
-  let any = false;
-  for (const d of daemons) {
-    if (await callLsRpc(d, 'DeletePlugin', { pluginName: PLUGIN_NAME })) any = true;
-  }
-  return any;
 }
 
 function readPluginEnabledState(env = process.env) {
@@ -314,6 +228,8 @@ async function runInstall(opts = {}, env = process.env) {
   const installDir = path.resolve(opts.installDir || getDefaultInstallDir(env));
   const pluginDataDir = getPluginDataDir(env);
   const legacyDir = getLegacyInstallDir(env);
+  const payload = collectPluginPayloadFiles(sourceDir);
+  const installResult = replacePluginDirectory(installDir, payload);
 
   fs.mkdirSync(pluginDataDir, { recursive: true });
   const activeCfgPath = path.join(pluginDataDir, 'config.json');
@@ -328,28 +244,9 @@ async function runInstall(opts = {}, env = process.env) {
     if (migratedLegacyConfig) preservedExistingConfig = true;
   }
 
-  const daemons = discoverRunningLanguageServers(env);
-  if (await setLsPluginState(daemons, false)) {
-    await new Promise((r) => setTimeout(r, 350));
-  }
-
   const legacyCleaned =
     cleanupLegacyExternalArtifacts({ installDir, stateDir: pluginDataDir, env }).cleaned ||
     cleanupLegacyArtifacts(installDir, env);
-
-  const payload = collectPluginPayloadFiles(sourceDir);
-  const fullInstallRoot = path.resolve(installDir) + path.sep;
-  const validRelPaths = new Set();
-  for (const entry of payload) {
-    const destPath = path.resolve(installDir, entry.name);
-    if (!destPath.startsWith(fullInstallRoot)) {
-      throw new Error(`Unsafe payload path: ${entry.name}`);
-    }
-    fs.mkdirSync(path.dirname(destPath), { recursive: true });
-    fs.writeFileSync(destPath, entry.data);
-    validRelPaths.add(entry.name);
-  }
-  const pruneRes = pruneStalePluginFiles(installDir, validRelPaths);
 
   if (!fs.existsSync(activeCfgPath)) {
     const exampleCfg = path.join(installDir, 'config.example.json');
@@ -360,7 +257,6 @@ async function runInstall(opts = {}, env = process.env) {
 
   terminateStaleOwnedMcpHosts({ installDir, stateDir: pluginDataDir, cdpModule: cdpApi });
   setPluginEnabledInConfigFile(true, env);
-  const lsHotReloaded = await setLsPluginState(daemons, true);
 
   return {
     ok: true,
@@ -372,9 +268,10 @@ async function runInstall(opts = {}, env = process.env) {
     preservedExistingConfig,
     migratedLegacyConfig,
     legacyCleaned,
-    prunedCount: pruneRes.prunedCount,
+    prunedCount: installResult.prunedCount,
     pluginEnabled: readPluginEnabledState(env),
-    lsHotReloaded,
+    lsHotReloaded: false,
+    requiresRestart: true,
     fileCount: payload.length,
   };
 }
@@ -382,15 +279,6 @@ async function runInstall(opts = {}, env = process.env) {
 async function runUninstall(opts = {}, env = process.env) {
   const installDir = path.resolve(opts.installDir || getDefaultInstallDir(env));
   const pluginDataDir = getPluginDataDir(env);
-
-  const daemons = discoverRunningLanguageServers(env);
-  let lsHotReloaded = await deleteLsPlugin(daemons);
-  if (!lsHotReloaded) {
-    lsHotReloaded = await setLsPluginState(daemons, false);
-  }
-  if (lsHotReloaded) {
-    await new Promise((r) => setTimeout(r, 350));
-  }
 
   setPluginEnabledInConfigFile(false, env);
   const legacyCleaned = cleanupLegacyArtifacts(installDir, env);
@@ -406,7 +294,8 @@ async function runUninstall(opts = {}, env = process.env) {
     pluginDataDir,
     legacyCleaned,
     pluginEnabled: readPluginEnabledState(env),
-    lsHotReloaded,
+    lsHotReloaded: false,
+    requiresRestart: true,
   };
 }
 
@@ -449,7 +338,7 @@ async function runCheckUpdate(opts = {}, env = process.env) {
     stateDir: pluginDataDir,
     force: opts.force !== false,
     proxyConfig,
-    ...(opts.apiUrl ? { apiUrl: opts.apiUrl, allowCustomUrlForTest: true } : {}),
+    ...(opts.apiUrl && isTestSandbox(env) ? { apiUrl: opts.apiUrl, allowCustomUrlForTest: true } : {}),
   });
   return {
     ...res,
@@ -492,11 +381,6 @@ async function runUpdate(opts = {}, env = process.env) {
     };
   }
 
-  const daemons = discoverRunningLanguageServers(env);
-  if (await setLsPluginState(daemons, false)) {
-    await new Promise((r) => setTimeout(r, 350));
-  }
-
   const applyRes = await applyPluginUpdate({
     installDir,
     stateDir: pluginDataDir,
@@ -504,23 +388,22 @@ async function runUpdate(opts = {}, env = process.env) {
     targetVersion: checkRes.latestVersion,
     allowGitOverwrite: Boolean(opts.allowGitOverwrite),
     proxyConfig,
-    allowCustomUrlForTest: Boolean(opts.downloadUrl || opts.apiUrl),
+    allowCustomUrlForTest: isTestSandbox(env) && Boolean(opts.downloadUrl || opts.apiUrl),
     env,
   });
   if (!applyRes.ok) {
-    await setLsPluginState(daemons, true);
     return { ...applyRes, mode: 'update' };
   }
 
   terminateStaleOwnedMcpHosts({ installDir, stateDir: pluginDataDir, cdpModule: cdpApi });
   setPluginEnabledInConfigFile(true, env);
-  const lsHotReloaded = await setLsPluginState(daemons, true);
   return {
     ...applyRes,
     mode: 'update',
     pluginDataDir,
     pluginEnabled: readPluginEnabledState(env),
-    lsHotReloaded,
+    lsHotReloaded: false,
+    requiresRestart: true,
   };
 }
 
@@ -598,18 +481,15 @@ async function main() {
         console.log(`[✓] AGY Claude Style v${res.updatedVersion} is already up to date.`);
       } else {
         console.log(`[✓] Updated AGY Claude Style v${res.previousVersion} -> v${res.updatedVersion} (${res.fileCount} files)`);
-        console.log(res.lsHotReloaded
-          ? '    Hot-reloaded via running Antigravity Language Server.'
-          : '    Updated on disk (takes effect on Antigravity launch).');
+        console.log('    Restart Antigravity to apply the update.');
       }
     } else if (opts.command === 'uninstall') {
       console.log(`[✓] Uninstalled AGY Claude Style from ${res.installDir}`);
       console.log(`    User data preserved at ${res.pluginDataDir}`);
+      console.log('    Restart Antigravity to apply the removal.');
     } else {
       console.log(`[✓] Installed AGY Claude Style v${res.version || '?'} (${res.fileCount} files) -> ${res.installDir}`);
-      console.log(res.lsHotReloaded
-        ? '    Hot-enabled via running Antigravity Language Server.'
-        : '    Enabled in Antigravity config.json (takes effect on Antigravity launch).');
+      console.log('    Restart Antigravity to load the plugin.');
     }
   }
 }

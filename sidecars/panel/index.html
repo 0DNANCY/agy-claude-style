@@ -64,7 +64,7 @@
       <div class="banner-title" id="update-banner-title">发现新版本</div>
       <div class="banner-desc update-notes" id="update-banner-notes"></div>
       <div class="update-actions">
-        <button type="button" class="primary" id="btn-update-apply">✦ 一键升级并热重载</button>
+        <button type="button" class="primary" id="btn-update-apply">✦ 安装更新</button>
         <div class="update-actions-sub">
           <button type="button" id="btn-update-copy">复制升级命令</button>
           <button type="button" id="btn-update-open">查看 Release</button>
@@ -118,6 +118,7 @@
       </div>
     </div>
 
+    <p class="muted" id="dash-coverage" hidden></p>
     <div class="kpi-grid">
       <div class="kpi-card">
         <div class="kpi-label">请求次数</div>
@@ -141,8 +142,8 @@
       </div>
       <div class="kpi-card kpi-wide" id="kpi-weekly-card">
         <div class="kpi-wide-head">
-          <div class="kpi-label" id="kpi-weekly-label">当日消耗周额度</div>
-          <div class="kpi-sub" id="kpi-weekly-sub">采样统计中…</div>
+          <div class="kpi-label" id="kpi-weekly-label">客户端剩余额度</div>
+          <div class="kpi-sub" id="kpi-weekly-sub">等待客户端额度数据</div>
         </div>
         <div class="kpi-weekly-pools" id="kpi-weekly-pools">
           <span class="kpi-val" style="font-size:14px;">-</span>
@@ -416,6 +417,7 @@
         return document.visibilityState !== 'hidden' && window.innerWidth > 0 && window.innerHeight > 0;
       },
       async postAction(endpoint, labelKey) {
+        if (endpoint === '/api/relaunch' && !window.confirm(controlTab.getT().confirmRelaunch)) return;
         const btns = document.querySelectorAll('.actions button');
         btns.forEach((b) => (b.disabled = true));
         try {
@@ -438,6 +440,7 @@
     remoteTab = window.AGYPanelRemote(app);
 
     function activateTopTab(tabName) {
+      if (activeTab === 'dashboard' && tabName !== 'dashboard') dashboardTab.onDeactivate();
       activeTab = tabName || 'control';
       document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('is-active', b.getAttribute('data-tab') === activeTab));
       document.querySelectorAll('.tab-pane').forEach((p) => p.classList.toggle('is-active', p.id === `pane-${activeTab}`));

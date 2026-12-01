@@ -52,11 +52,15 @@ const out = [];
 if (fs.existsSync(brainDir)) {
   const dirs = fs.readdirSync(brainDir, { withFileTypes: true }).filter((d) => d.isDirectory());
   const cands = [];
+  const root = fs.realpathSync(brainDir) + path.sep;
   for (const d of dirs) {
     const p = path.join(brainDir, d.name, '.system_generated', 'logs', 'transcript.jsonl');
     try {
       const st = fs.statSync(p);
-      if (st.isFile() && st.size > 0) cands.push({ id: d.name, p, mtime: st.mtimeMs });
+      const realPath = fs.realpathSync(p);
+      if (st.isFile() && st.size > 0 && realPath.startsWith(root)) {
+        cands.push({ id: d.name, p: realPath, mtime: st.mtimeMs, size: st.size });
+      }
     } catch {}
   }
   cands.sort((a, b) => b.mtime - a.mtime);
@@ -68,7 +72,12 @@ if (fs.existsSync(brainDir)) {
     finished_at: obj.finished_at,
     model: obj.model,
     status: obj.status,
-    usage: obj.usage,
+    usage: obj.usage && {
+      input_tokens: Number(obj.usage.input_tokens) || 0,
+      cache_read_tokens: Number(obj.usage.cache_read_tokens) || 0,
+      cache_write_tokens: Number(obj.usage.cache_write_tokens) || 0,
+      output_tokens: Number(obj.usage.output_tokens) || 0
+    },
     input_tokens: obj.input_tokens,
     cache_read_tokens: obj.cache_read_tokens,
     cache_write_tokens: obj.cache_write_tokens,
@@ -79,28 +88,35 @@ if (fs.existsSync(brainDir)) {
     ttft_ms: obj.ttft_ms,
     time_to_first_token_ms: obj.time_to_first_token_ms,
     streaming_duration_ms: obj.streaming_duration_ms,
-    stream_ms: obj.stream_ms,
-    content: (obj.type === 'USER_INPUT' || obj.type === 'ERROR_MESSAGE') && typeof obj.content === 'string'
-      ? obj.content.slice(0, 256)
-      : undefined
+    stream_ms: obj.stream_ms
   });
+  let readBudget = 8 * 1024 * 1024;
   for (const c of cands.slice(0, 60)) {
+    if (readBudget <= 0) break;
+    let fd;
     try {
-      const lines = fs.readFileSync(c.p, 'utf8').split(/\\r?\\n/);
+      const bytesToRead = Math.min(c.size, readBudget, 1024 * 1024);
+      const offset = c.size - bytesToRead;
+      const buffer = Buffer.alloc(bytesToRead);
+      fd = fs.openSync(c.p, 'r');
+      const bytesRead = fs.readSync(fd, buffer, 0, bytesToRead, offset);
+      readBudget -= bytesRead;
+      const lines = buffer.subarray(0, bytesRead).toString('utf8').split(/\\r?\\n/);
+      if (offset > 0) lines.shift();
       const filtered = [];
-      let sawTitle = false;
       for (const l of lines) {
         if (!l || l[0] !== '{') continue;
-        const rel = l.includes('"PLANNER_RESPONSE"') || l.includes('"ERROR_MESSAGE"') || l.includes('"CHECKPOINT"') || (!sawTitle && l.includes('"USER_INPUT"'));
+        const rel = l.includes('"PLANNER_RESPONSE"') || l.includes('"ERROR_MESSAGE"') || l.includes('"CHECKPOINT"');
         if (!rel) continue;
         try {
           const obj = JSON.parse(l);
-          if (obj.type === 'USER_INPUT') sawTitle = true;
+          if (!['PLANNER_RESPONSE', 'ERROR_MESSAGE', 'CHECKPOINT'].includes(obj.type)) continue;
           filtered.push(JSON.stringify(keepFields(obj)));
         } catch {}
       }
       if (filtered.length) out.push({ id: c.id, lines: filtered });
     } catch {}
+    finally { if (fd !== undefined) fs.closeSync(fd); }
   }
 }
 process.stdout.write('\\n${PROTOCOL_PREFIX}' + JSON.stringify({ ok: true, conversations: out }) + '\\n');
@@ -124,6 +140,7 @@ export async function fetchSshRemoteRequests(host, { force = false, timeoutMs = 
   const result = await new Promise((resolve) => {
     let stdout = '';
     let stderr = '';
+    let stdoutBytes = 0;
     let stdoutOverflow = false;
     let done = false;
     let timer = null;
@@ -155,7 +172,8 @@ export async function fetchSshRemoteRequests(host, { force = false, timeoutMs = 
     child.stdout?.on('data', (chunk) => {
       if (stdoutOverflow) return;
       const piece = typeof chunk === 'string' ? chunk : chunk.toString('utf8');
-      if (stdout.length + piece.length > MAX_SSH_STDOUT_BYTES) {
+      stdoutBytes += typeof chunk === 'string' ? Buffer.byteLength(chunk) : chunk.length;
+      if (stdoutBytes > MAX_SSH_STDOUT_BYTES) {
         stdoutOverflow = true;
         try { child.kill?.('SIGTERM'); } catch {}
         finish({ ok: false, host: safeHost, requests: [], error: 'SSH 输出超出上限' });

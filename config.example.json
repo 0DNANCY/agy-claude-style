@@ -58,7 +58,7 @@
   "proxyBypass": "localhost,127.0.0.1,::1",
   "proxyForceHttp1": true,
   "proxyColdStartAlert": true,
-  "autoRelaunchWithCdp": true,
+  "autoRelaunchWithCdp": false,
   "autoCheckUpdate": true,
   "pollIntervalMs": 2500
 }

@@ -36,7 +36,9 @@
 
   root.AGYPanelDashboard = function initDashboardTab(app) {
     let lastHeatCells = [];
-    let lastWeeklyQuota = null;
+    let clientQuotaSnapshot = null;
+    let quotaSyncTimer = null;
+    let quotaSyncing = false;
     let heatMetric = 'tokens';
     let selectedHeatDate = '';
     let selectedConvoId = '';
@@ -56,15 +58,6 @@
       requestAnimationFrame(() => {
         wrap.scrollLeft = wrap.scrollWidth;
       });
-    }
-
-    function shortPoolName(name = '') {
-      const cleaned = String(name || '')
-        .replace(/\s*\([^)]*\)\s*/g, '')
-        .replace(/\s*models?\s*/gi, '')
-        .replace(/\s+and\s+/gi, ' / ')
-        .trim();
-      return cleaned || String(name || '');
     }
 
     function renderPricingMeta(meta) {
@@ -214,73 +207,53 @@
       });
     }
 
-    function renderWeeklyQuotaCard(wq) {
+    function quotaPanelVisible() {
+      return app.getActiveTab() === 'dashboard' &&
+        (app.isPanelVisible?.() ?? (document.visibilityState !== 'hidden'));
+    }
+
+    function renderClientQuotaSnapshot(snapshot) {
       const labelEl = document.getElementById('kpi-weekly-label');
       const poolsEl = document.getElementById('kpi-weekly-pools');
       const subEl = document.getElementById('kpi-weekly-sub');
-      if (!poolsEl || !subEl) return;
-      if (!wq) {
-        if (labelEl) labelEl.textContent = '当日消耗周额度';
-        poolsEl.innerHTML = '<span class="kpi-val" style="font-size:13px;color:var(--muted-fg);">待面板服务重载</span>';
-        subEl.textContent = '开关插件或重启 Antigravity 后启用';
-        return;
-      }
+      if (!labelEl || !poolsEl || !subEl) return;
+      const english = String(document.documentElement.lang || '').startsWith('en');
+      const pools = snapshot?.pools || [];
+      labelEl.textContent = english ? 'Client quota remaining' : '客户端剩余额度';
+      poolsEl.textContent = pools.length
+        ? pools.map((pool) => pool.name + ' ' + pool.remainingPct.toFixed(1) + '%').join(' · ')
+        : '—';
+      subEl.textContent = pools.length && snapshot.observedAt
+        ? (english ? 'Client snapshot · ' : '客户端快照 · ') + fmtDateTime(snapshot.observedAt)
+        : english ? 'No snapshot available. Check Models in Antigravity Settings.' : '客户端暂无额度快照。请在 Antigravity 的模型设置中查看。';
+    }
 
-      // When filtering a specific historical date via heatmap click, show that date's snapshot
-      const isHistoricalDate = Boolean(selectedHeatDate && selectedHeatDate !== wq.date);
-      if (isHistoricalDate) {
-        if (labelEl) labelEl.textContent = `当日消耗周额度 · ${selectedHeatDate}`;
-        const dayRec = wq.byDate?.[selectedHeatDate];
-        if (!dayRec || !Array.isArray(dayRec.pools) || dayRec.pools.length === 0) {
-          poolsEl.innerHTML = '<span class="kpi-val" style="font-size:13px;color:var(--muted-fg);">无采样数据</span>';
-          subEl.textContent = '该日期暂无周额度记录';
-          return;
-        }
-        subEl.textContent = '按日筛选历史快照';
-        poolsEl.innerHTML = dayRec.pools
-          .map((p) => {
-            const burned = Number(p.consumedPct ?? p.consumedTodayPct ?? 0);
-            const hasRem = typeof p.lastPct === 'number';
-            const rem = hasRem ? Number(p.lastPct) : null;
-            const cls = burned > 0 ? ' is-burned' : '';
-            return `
-              <div class="kpi-weekly-pill${cls}" title="${escapeHtml(p.name)}：${selectedHeatDate} 消耗 ${burned.toFixed(1)}% 周额度${hasRem ? `，当日末次采样剩余 ${rem.toFixed(1)}%` : ''}">
-                <span class="kw-name">${escapeHtml(shortPoolName(p.name))}</span>
-                <span class="kw-burn">-${burned.toFixed(1)}%</span>
-                ${hasRem ? `<span class="kw-rem">余 ${rem.toFixed(0)}%</span>` : ''}
-              </div>
-            `;
-          })
-          .join('');
-        return;
-      }
+    function stopClientQuotaSync() {
+      clearTimeout(quotaSyncTimer);
+      quotaSyncTimer = null;
+    }
 
-      if (labelEl) labelEl.textContent = selectedHeatDate ? `当日消耗周额度 · 今日` : '当日消耗周额度';
-      if (!wq.available || !Array.isArray(wq.pools) || wq.pools.length === 0) {
-        poolsEl.innerHTML = '<span class="kpi-val" style="font-size:13.5px;color:var(--muted-fg);">暂无周额度数据</span>';
-        subEl.textContent = '仅订阅配额模式可用';
-        return;
+    async function syncClientQuota() {
+      if (quotaSyncing || quotaSyncTimer || !quotaPanelVisible()) return;
+      quotaSyncing = true;
+      let snapshot = null;
+      try {
+        const res = await app.apiFetch('/api/quota/snapshot', {
+          method: 'POST',
+          body: JSON.stringify({ after: autoRefresh ? clientQuotaSnapshot?.revision || '' : '' }),
+        });
+        if (res.ok) snapshot = (await res.json()).snapshot || null;
+      } catch {}
+      quotaSyncing = false;
+      if (!quotaPanelVisible()) return;
+      clientQuotaSnapshot = snapshot;
+      renderClientQuotaSnapshot(snapshot);
+      if (autoRefresh) {
+        quotaSyncTimer = setTimeout(() => {
+          quotaSyncTimer = null;
+          void syncClientQuota();
+        }, snapshot ? 100 : 2500);
       }
-      const pools = wq.pools;
-      const acctSuffix = wq.accountLabel ? ` · ${wq.accountLabel}` : '';
-      const resetNote = pools.find((p) => p.resetIn)?.resetIn;
-      subEl.textContent = resetNote
-        ? `重置 ${resetNote} · 仅统计本机${acctSuffix}`
-        : `仅统计本机消耗${acctSuffix}`;
-      poolsEl.innerHTML = pools
-        .map((p) => {
-          const burned = Number(p.consumedTodayPct || 0);
-          const rem = Number(p.remainingPct || 0);
-          const cls = burned > 0 ? ' is-burned' : '';
-          return `
-            <div class="kpi-weekly-pill${cls}" title="${escapeHtml(p.name)}：今日已消耗 ${burned.toFixed(1)}% 周额度，当前剩余 ${rem.toFixed(1)}%${p.resetIn ? `（${p.resetIn}后重置）` : ''}">
-              <span class="kw-name">${escapeHtml(shortPoolName(p.name))}</span>
-              <span class="kw-burn">-${burned.toFixed(1)}%</span>
-              <span class="kw-rem">剩 ${rem.toFixed(0)}%</span>
-            </div>
-          `;
-        })
-        .join('');
     }
 
     function showHeatTooltip(cell, targetEl) {
@@ -295,28 +268,6 @@
       }
       const flagsHtml = flags.length > 0 ? `<div class="heat-tt-badges">${flags.join('')}</div>` : '';
 
-      const dayQuota = lastWeeklyQuota?.byDate?.[cell.date];
-      const quotaSection =
-        dayQuota && Array.isArray(dayQuota.pools) && dayQuota.pools.length > 0
-          ? `<div class="heat-tt-sec">
-              <div class="heat-tt-sec-title">周额度消耗</div>
-              ${dayQuota.pools
-                .map((p) => {
-                  const burned = Number(p.consumedPct ?? p.consumedTodayPct ?? 0);
-                  const burnedCls = burned > 0 ? ' is-burned' : ' is-zero';
-                  const remPart =
-                    typeof p.lastPct === 'number'
-                      ? `<span class="heat-tt-rem">剩 ${Math.round(p.lastPct)}%</span>`
-                      : '';
-                  return `<div class="heat-tt-row">
-                    <span class="heat-tt-k">${escapeHtml(shortPoolName(p.name))}</span>
-                    <span class="heat-tt-v${burnedCls}">-${burned.toFixed(1)}%${remPart}</span>
-                  </div>`;
-                })
-                .join('')}
-            </div>`
-          : '';
-
       tip.innerHTML = `
         <div class="heat-tt-date">
           <span>${cell.date}</span>
@@ -329,7 +280,6 @@
           <div class="heat-tt-row"><span class="heat-tt-k">参考费用</span><span class="heat-tt-v">$${Number(cell.costUsd || 0).toFixed(3)}</span></div>
         </div>
         ${flagsHtml}
-        ${quotaSection}
         <div class="heat-tt-hint">${selectedHeatDate === cell.date ? '再次点击取消按日筛选' : '点击筛选当日请求记录'}</div>
       `;
       tip.classList.add('show');
@@ -442,6 +392,7 @@
     }
 
     async function refresh({ syncSsh = false, preserveScroll = true, silent = false } = {}) {
+      void syncClientQuota();
       if (inflight) {
         // Coalesce user-triggered refreshes/filters instead of silently dropping them during 8s auto-poll.
         if (!silent) {
@@ -478,6 +429,15 @@
         });
         const d = await res.json();
         if (mySeq !== reqSeq || !d || !d.ok) return;
+
+        const coverage = document.getElementById('dash-coverage');
+        if (coverage && d.coverage) {
+          const { selectedConversations, discoveredConversations } = d.coverage;
+          coverage.hidden = selectedConversations >= discoveredConversations;
+          coverage.textContent = document.documentElement.lang.startsWith('en')
+            ? `Local log coverage ${selectedConversations} of ${discoveredConversations} conversations`
+            : `本地日志覆盖 ${selectedConversations} / ${discoveredConversations} 个会话`;
+        }
 
         document.getElementById('kpi-reqs').textContent = String(d.summary.totalRequests);
         document.getElementById('kpi-errs').textContent = d.summary.errorCount > 0 ? `报错 ${d.summary.errorCount}` : '无报错';
@@ -537,11 +497,9 @@
         }
 
         lastTodaySummary = d.todaySummary || null;
-        lastWeeklyQuota = d.weeklyQuota || null;
         renderPricingMeta(d.pricing || null);
         renderModelHealth(d.modelHealth || null);
         renderModelsBreakdown(d.modelsBreakdown || []);
-        renderWeeklyQuotaCard(lastWeeklyQuota);
         const nowSubMs = Date.now();
         if (!silent || nowSubMs - lastSubagentFetchAt >= 8000) {
           lastSubagentFetchAt = nowSubMs;
@@ -551,19 +509,9 @@
         const filterTodayBtn = document.getElementById('btn-filter-today');
         if (lastTodaySummary) {
           const td = lastTodaySummary;
-          const burnedPools =
-            lastWeeklyQuota?.available && Array.isArray(lastWeeklyQuota.pools)
-              ? lastWeeklyQuota.pools.filter((p) => Number(p.consumedTodayPct || 0) > 0)
-              : [];
-          const todayBurnPart =
-            burnedPools.length > 0
-              ? ` · 周额度 ${burnedPools.map((p) => `${shortPoolName(p.name)} -${Number(p.consumedTodayPct || 0).toFixed(1)}%`).join(' / ')}`
-              : lastWeeklyQuota?.available && lastWeeklyQuota.pools?.length
-              ? ' · 周额度 -0.0%'
-              : '';
           todayText.innerHTML = td.count > 0
-            ? `今日 <b>${td.count} 次</b> · ${fmtTokens(td.tokens)} tok · 缓存 ${td.cacheHitPct}% · $${Number(td.costUsd || 0).toFixed(2)}${escapeHtml(todayBurnPart)}`
-            : `今日 (${td.date.slice(5)}) <span class="muted">暂无请求</span>${escapeHtml(todayBurnPart)}`;
+            ? `今日 <b>${td.count} 次</b> · ${fmtTokens(td.tokens)} tok · 缓存 ${td.cacheHitPct}% · $${Number(td.costUsd || 0).toFixed(2)}`
+            : `今日 (${td.date.slice(5)}) <span class="muted">暂无请求</span>`;
           filterTodayBtn.textContent = selectedHeatDate === td.date ? '已选今日 ×' : '只看今日';
         }
 
@@ -716,8 +664,13 @@
     document.getElementById('btn-dash-auto').addEventListener('click', () => {
       autoRefresh = !autoRefresh;
       syncAutoButton();
-      if (autoRefresh) startAutoPoll();
-      else stopAutoPoll();
+      if (autoRefresh) {
+        startAutoPoll();
+        void syncClientQuota();
+      } else {
+        stopAutoPoll();
+        stopClientQuotaSync();
+      }
     });
     document.getElementById('heat-metric-seg').querySelectorAll('button').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -780,8 +733,8 @@
       const sumEl = document.getElementById('subagent-summary');
       if (!listEl || !sumEl) return;
       if (!tree || !tree.available) {
-        sumEl.textContent = '未连接 LS';
-        listEl.innerHTML = '<div style="text-align:center;color:var(--muted-fg);padding:8px 0;font-size:11px;">暂未连接到 Language Server，无法读取实时任务树</div>';
+        sumEl.textContent = '暂无本地数据';
+        listEl.innerHTML = '<div style="text-align:center;color:var(--muted-fg);padding:8px 0;font-size:11px;">客户端的本地会话摘要暂不可用</div>';
         return;
       }
       const items = [...(tree.running || []), ...(tree.recent || [])];
@@ -893,6 +846,10 @@
       });
     }
     document.getElementById('heatmap-wrap').addEventListener('scroll', hideHeatTooltip, { passive: true });
+    document.addEventListener('visibilitychange', () => {
+      if (quotaPanelVisible()) void syncClientQuota();
+      else stopClientQuotaSync();
+    });
 
     syncAutoButton();
     startAutoPoll();
@@ -901,6 +858,10 @@
       onActivate() {
         void refresh({ syncSsh: false, preserveScroll: true });
         scrollHeatmapToToday();
+      },
+      onDeactivate() {
+        stopClientQuotaSync();
+        clientQuotaSnapshot = null;
       },
       refresh,
     };

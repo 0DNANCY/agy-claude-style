@@ -1042,7 +1042,7 @@ test('acquireLock with allowGracefulDuplicateExit keeps fail-closed unknown/fore
         if (sig) signalsOwned.push([p, sig]);
       },
       inspectFn: () => ({
-        cmd: `${process.execPath} ${path.join(lockDir, 'plugin', 'mcp-host.js')}`,
+        cmd: `"${process.execPath}" "${path.join(lockDir, 'plugin', 'mcp-host.js')}"`,
         args: null,
         exePath: null,
         cwd: null,
@@ -1076,7 +1076,7 @@ test('acquireLock with allowGracefulDuplicateExit keeps fail-closed unknown/fore
         }
       },
       inspectFn: () => ({
-        cmd: `${process.execPath} ${path.join(lockDir, 'plugin', 'mcp-host.js')}`,
+        cmd: `"${process.execPath}" "${path.join(lockDir, 'plugin', 'mcp-host.js')}"`,
         args: null,
         exePath: null,
         cwd: null,
@@ -1102,7 +1102,7 @@ test('acquireLock with allowGracefulDuplicateExit keeps fail-closed unknown/fore
       skipExitHook: true,
       killFn: () => {},
       inspectFn: () => ({
-        cmd: `${process.execPath} ${path.join(lockDir, 'plugin', 'mcp-host.js')}`,
+        cmd: `"${process.execPath}" "${path.join(lockDir, 'plugin', 'mcp-host.js')}"`,
         args: null,
         exePath: null,
         cwd: null,
@@ -1130,35 +1130,35 @@ test('listPages includes Swarm sidecar iframe targets, excludes unrelated iframe
             type: 'page',
             title: 'Antigravity',
             url: 'https://127.0.0.1:2736/',
-            webSocketDebuggerUrl: 'ws://127.0.0.1:1/devtools/page/MAIN_PAGE',
+            webSocketDebuggerUrl: `ws://127.0.0.1:${srv.address().port}/devtools/page/MAIN_PAGE`,
           },
           {
             id: 'SWARM_FRAME',
             type: 'iframe',
             title: 'Swarm',
             url: 'plugin://swarm--swarm_board-42226/?token=abc&conversationId=123',
-            webSocketDebuggerUrl: 'ws://127.0.0.1:1/devtools/page/SWARM_FRAME',
+            webSocketDebuggerUrl: `ws://127.0.0.1:${srv.address().port}/devtools/page/SWARM_FRAME`,
           },
           {
             id: 'OTHER_FRAME',
             type: 'iframe',
             title: 'Other Plugin',
             url: 'plugin://other--panel-1234/',
-            webSocketDebuggerUrl: 'ws://127.0.0.1:1/devtools/page/OTHER_FRAME',
+            webSocketDebuggerUrl: `ws://127.0.0.1:${srv.address().port}/devtools/page/OTHER_FRAME`,
           },
           {
             id: 'DEVTOOLS',
             type: 'page',
             title: 'DevTools',
             url: 'devtools://devtools/bundled/inspector.html',
-            webSocketDebuggerUrl: 'ws://127.0.0.1:1/devtools/page/DEVTOOLS',
+            webSocketDebuggerUrl: `ws://127.0.0.1:${srv.address().port}/devtools/page/DEVTOOLS`,
           },
           {
             id: 'DATA_PAGE',
             type: 'page',
             title: 'Blank',
             url: 'data:text/html,<html></html>',
-            webSocketDebuggerUrl: 'ws://127.0.0.1:1/devtools/page/DATA_PAGE',
+            webSocketDebuggerUrl: `ws://127.0.0.1:${srv.address().port}/devtools/page/DATA_PAGE`,
           },
         ])
       );
@@ -1187,4 +1187,25 @@ test('listPages includes Swarm sidecar iframe targets, excludes unrelated iframe
   const injectExpr = cdp.buildInjectExpression();
   assert.ok(injectExpr.includes("location.protocol === 'plugin:'"), 'inject expression must guard CSS on sidecars');
   assert.ok(cdp.REMOVE_EXPRESSION.includes('delete globalThis.__agCsSidecarCore'), 'REMOVE_EXPRESSION cleans __agCsSidecarCore');
+});
+
+test('Desktop CDP target admission checks the loopback origin and port, and mount is scoped to the top document', () => {
+  const target = {
+    type: 'page',
+    url: 'https://127.0.0.1:9000/',
+    webSocketDebuggerUrl: 'ws://127.0.0.1:9222/devtools/page/desktop',
+  };
+  assert.equal(cdp.isInjectableTarget(target, 9222), true);
+  assert.equal(cdp.isInjectableTarget(target, 9223), false);
+  assert.equal(cdp.isInjectableTarget({ ...target, url: 'https://example.com/' }, 9222), false);
+  const scoped = cdp.scopeCdpPageExpression('12', target);
+  const root = {};
+  root.top = root;
+  const location = new URL(target.url);
+  assert.equal(vm.runInNewContext(scoped, { window: root, location }), 12);
+  assert.equal(vm.runInNewContext(scoped, { window: { top: root }, location }), null);
+  assert.equal(vm.runInNewContext(scoped, { window: root, location: new URL('https://127.0.0.1:9001/') }), null);
+  assert.equal(cdp.isRendererConfigKey('palette'), true);
+  assert.equal(cdp.isRendererConfigKey('proxyUrl'), false);
+  assert.equal(cdp.isRendererConfigKey('autoRelaunchWithCdp'), false);
 });

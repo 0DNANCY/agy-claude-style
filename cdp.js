@@ -116,7 +116,7 @@ const DEFAULT_CONFIG = {
   proxyBypass: 'localhost,127.0.0.1,::1',
   proxyForceHttp1: true,
   proxyColdStartAlert: true,
-  autoRelaunchWithCdp: true,
+  autoRelaunchWithCdp: false,
   autoCheckUpdate: true,
   pollIntervalMs: 2500,
 };
@@ -230,6 +230,15 @@ function sanitizeConfigForPage(config) {
     out.proxyUrl = redactProxyUrlString(out.proxyUrl);
   }
   return out;
+}
+
+const HOST_ONLY_CONFIG_KEYS = new Set([
+  'autoRelaunchWithCdp', 'proxyEnabled', 'proxyUrl', 'proxyBypass', 'proxyForceHttp1',
+  'sshRemoteStats', 'sshHost', 'wpFile', 'stagePromptInjection',
+]);
+
+function isRendererConfigKey(key) {
+  return Object.hasOwn(CONFIG_VALIDATORS, key) && !HOST_ONLY_CONFIG_KEYS.has(key);
 }
 
 function validateConfigSetting(key, value) {
@@ -352,26 +361,50 @@ function updateConfigSetting(key, value, configPath = CONFIG_FILE) {
 }
 
 function readPort() {
-  if (process.env.AG_CDP_PORT) return parseInt(process.env.AG_CDP_PORT, 10);
   try {
-    const text = fs.readFileSync(PORT_FILE, 'utf8');
-    const port = parseInt(text.split(/\r?\n/)[0].trim(), 10);
-    return Number.isInteger(port) && port > 0 ? port : null;
+    const raw = process.env.AG_CDP_PORT || fs.readFileSync(PORT_FILE, 'utf8').split(/\r?\n/)[0];
+    const port = /^\d+$/.test(raw.trim()) ? Number(raw) : 0;
+    return port > 0 && port <= 65535 ? port : null;
   } catch {
     return null;
   }
 }
 
 const SWARM_SIDECAR_URL_PREFIX = 'plugin://swarm--';
+const LOOPBACK_NAMES = new Set(['127.0.0.1', 'localhost', '[::1]']);
 
-function isInjectableTarget(t) {
-  if (!t || !t.webSocketDebuggerUrl) return false;
-  const url = typeof t.url === 'string' ? t.url : '';
-  const lowerUrl = url.toLowerCase();
-  if (lowerUrl.startsWith('devtools://') || lowerUrl.startsWith('data:')) return false;
-  if (t.type === 'page') return true;
-  if (t.type === 'iframe' && lowerUrl.startsWith(SWARM_SIDECAR_URL_PREFIX)) return true;
-  return false;
+function getCdpTargetOrigin(target) {
+  try {
+    const url = new URL(target.url);
+    if (url.username || url.password) return null;
+    if (target.type === 'page' && /^https?:$/.test(url.protocol) && LOOPBACK_NAMES.has(url.hostname)) return url.origin;
+    if (target.type === 'iframe' && url.protocol === 'plugin:' && url.hostname.startsWith('swarm--')) {
+      return url.protocol + '//' + url.host;
+    }
+  } catch {}
+  return null;
+}
+
+function isInjectableTarget(target, port) {
+  if (!getCdpTargetOrigin(target)) return false;
+  try {
+    const endpoint = new URL(target.webSocketDebuggerUrl);
+    return endpoint.protocol === 'ws:' && LOOPBACK_NAMES.has(endpoint.hostname) &&
+      !endpoint.username && !endpoint.password && (!port || endpoint.port === String(port));
+  } catch {
+    return false;
+  }
+}
+
+function scopeCdpPageExpression(expression, target) {
+  const origin = getCdpTargetOrigin(target);
+  if (!origin) return 'null';
+  const requireTop = target.type === 'page';
+  return `(() => {
+    if (${requireTop} && window.top !== window) return null;
+    if (location.protocol + '//' + location.host !== ${JSON.stringify(origin)}) return null;
+    return ${expression};
+  })()`;
 }
 
 function listPages(port) {
@@ -386,7 +419,12 @@ function listPages(port) {
       },
       (res) => {
         const chunks = [];
-        res.on('data', (c) => chunks.push(c));
+        let bytes = 0;
+        res.on('data', (chunk) => {
+          bytes += chunk.length;
+          if (bytes > 1024 * 1024) req.destroy(new Error('CDP target listing exceeds response limit'));
+          else chunks.push(chunk);
+        });
         res.on('end', () => {
           if (res.statusCode < 200 || res.statusCode >= 300) {
             reject(new Error(`CDP HTTP ${res.statusCode}`));
@@ -394,7 +432,7 @@ function listPages(port) {
           }
           try {
             const targets = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-            resolve(Array.isArray(targets) ? targets.filter(isInjectableTarget) : []);
+            resolve(Array.isArray(targets) ? targets.filter((target) => isInjectableTarget(target, port)) : []);
           } catch (err) {
             reject(err);
           }
@@ -2435,6 +2473,10 @@ module.exports = {
   readPort,
   SWARM_SIDECAR_URL_PREFIX,
   isInjectableTarget,
+  getCdpTargetOrigin,
+  scopeCdpPageExpression,
+  isRendererConfigKey,
+  sanitizeConfigForPage,
   listPages,
   detectAntigravityProcess,
   parseWin32AntigravityProcesses,

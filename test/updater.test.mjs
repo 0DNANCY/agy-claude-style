@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -18,6 +19,7 @@ import {
   compareSemver,
   createUpdateManager,
   extractZipBufferSafe,
+  replacePluginDirectory,
 } from '../sidecars/panel/lib/updater.mjs';
 
 test('compareSemver compares major/minor/patch and prerelease versions accurately', () => {
@@ -170,8 +172,15 @@ test('applyPluginUpdate & CLI check-update/update upgrade sandboxed plugin while
     return entry;
   });
   const releaseZip = buildZip(payload);
+  const releaseHash = createHash('sha256').update(releaseZip).digest('hex');
+  let reportedHash = releaseHash;
 
   const server = http.createServer((req, res) => {
+    if (req.url === '/SHA256SUMS.txt') {
+      res.writeHead(200, { 'Content-Type': 'text/plain' });
+      res.end(reportedHash + '  agy-claude-style-v9.9.9.zip\n');
+      return;
+    }
     if (req.url === '/releases/latest') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(
@@ -217,6 +226,29 @@ test('applyPluginUpdate & CLI check-update/update upgrade sandboxed plugin while
     );
     fs.mkdirSync(legacyDir, { recursive: true });
     fs.writeFileSync(path.join(legacyDir, 'old-watcher.exe'), 'legacy');
+
+    assert.throws(() => replacePluginDirectory(pluginDir, payload, {
+      renamePath: (from, to) => {
+        if (path.basename(from).startsWith('stage-')) {
+          assert.throws(() => replacePluginDirectory(pluginDir, payload), /installation is in progress/);
+          throw new Error('simulated activation failure');
+        }
+        fs.renameSync(from, to);
+      },
+    }), /simulated activation failure/);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(pluginDir, 'plugin.json'), 'utf8')).version, cdp.PLUGIN_VERSION);
+
+    const updateOptions = {
+      installDir: pluginDir,
+      stateDir: dataDir,
+      downloadUrl: `${baseUrl}/agy-claude-style-v9.9.9.zip`,
+      allowCustomUrlForTest: true,
+    };
+    reportedHash = '0'.repeat(64);
+    await assert.rejects(applyPluginUpdate({ ...updateOptions, targetVersion: '9.9.9' }), /SHA-256 verification failed/);
+    reportedHash = releaseHash;
+    await assert.rejects(applyPluginUpdate({ ...updateOptions, targetVersion: '9.9.8' }), /does not match the selected version/);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(pluginDir, 'plugin.json'), 'utf8')).version, cdp.PLUGIN_VERSION);
 
     const chk = await runCheckUpdate({ apiUrl: `${baseUrl}/releases/latest` }, env);
     assert.equal(chk.ok, true);

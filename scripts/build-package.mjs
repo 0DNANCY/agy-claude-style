@@ -1,6 +1,7 @@
 // Builds the lightweight cross-platform plugin package zip (dist/agy-claude-style-v<version>.zip).
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   ROOT_DIR,
   buildZip,
@@ -67,7 +68,7 @@ function parseArgs(argv) {
   return opts;
 }
 
-const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
 if (isMain) {
   const res = buildPackage(parseArgs(process.argv.slice(2)));
   console.log(`[✓] Built plugin package: ${res.outputPath} (${res.fileCount} files, ${(res.sizeBytes / 1024).toFixed(1)} KB)`);

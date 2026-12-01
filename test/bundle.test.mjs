@@ -1415,6 +1415,7 @@ test('new conversation renders bottom-right ring and inline tokens info on home 
 
   let currentCascadeId = '';
   let currentStatus = 2;
+  let historyReads = 0;
   let currentTraj = { trajectory: { steps: [], generatorMetadata: [] } };
   const docListeners = new Map();
   inputBox.__reactFiber$test = {
@@ -1422,7 +1423,11 @@ test('new conversation renders bottom-right ring and inline tokens info on home 
       get cascadeId() { return currentCascadeId; },
       store: {
         getState: () => ({
-          trajectorySummaries: { summaries: currentCascadeId ? { [currentCascadeId]: { stepCount: currentTraj.trajectory.steps.length, status: currentStatus } } : {} },
+          trajectorySummaries: {
+            summaries: currentCascadeId
+              ? { [currentCascadeId]: { stepCount: currentTraj.trajectory.steps.length, status: currentStatus } }
+              : { 'historical-conversation': { stepCount: 120, cloud: false } },
+          },
           userStatus: {
             cascadeModelConfigData: {
               clientModelConfigs: [{ label: 'Gemini 4 Hydrogen (XHigh)', quotaInfo: { remainingFraction: 0.42 } }],
@@ -1435,7 +1440,7 @@ test('new conversation renders bottom-right ring and inline tokens info on home 
     dependencies: {
       firstContext: {
         memoizedValue: {
-          async getCascadeTrajectory() { return currentTraj; },
+          async getCascadeTrajectory() { if (!currentCascadeId) historyReads++; return currentTraj; },
           async retrieveUserQuotaSummary() {
             return { groups: [{ displayName: 'Gemini', buckets: [{ window: '5h', remaining: { case: 'remainingFraction', value: 0.42 } }] }] };
           },
@@ -1493,6 +1498,7 @@ test('new conversation renders bottom-right ring and inline tokens info on home 
     assert.equal(res.status, 'ok');
     await new Promise((r) => setTimeout(r, 60));
 
+    assert.equal(historyReads, 0, 'Opening Home must not initiate historical trajectory reads');
     // On .agy-home before sending, ring shows quota (42%) and inline stats + surround HUDs are mounted!
     const statsBtn = footer.querySelector('.ag-cs-inline-stats');
     const ringBtn = footer.querySelector('.ag-cs-context-ring');
@@ -3347,6 +3353,11 @@ test('remote (cloud) conversation populates Token HUD, top bar, turn badges, and
   const rootStore = {
     getState: () => ({
       conversation: { convoState: { type: 'active', cascadeId } },
+      userStatus: {
+        cascadeModelConfigData: {
+          clientModelGroups: [{ groupName: 'Gemini', buckets: [{ window: '5h', remainingFraction: 0.72 }] }],
+        },
+      },
       trajectorySummaries: {
         summaries: {
           [cascadeId]: {
@@ -3375,11 +3386,6 @@ test('remote (cloud) conversation populates Token HUD, top bar, turn badges, and
           async getCascadeTrajectory() {
             getCascadeCalls++;
             throw new Error('ConnectError: [unimplemented] unimplemented: cloudproxy: GetConversation: unimplemented');
-          },
-          async retrieveUserQuotaSummary() {
-            return {
-              groups: [{ name: 'Gemini', buckets: [{ window: '5h', disabled: false, remainingPct: 72 }] }],
-            };
           },
         },
         next: {
@@ -3787,7 +3793,7 @@ test('fallback to createAgentStateProviderForConvo when getCascadeTrajectory thr
   }
 });
 
-test('hudBottomBar triggers quota fetch in context mode, low-context triggers /compact warning on target composer, copy reports telemetry, and 3-way loadSettings preserves local edits', async () => {
+test('HUD follows client quota changes without requesting quota, with context actions and local settings preserved', async () => {
   const timers = new Set();
   const makeEl = (tag, opts = {}) => {
     const attrs = new Map(Object.entries(opts.attrs || {}));
@@ -3936,6 +3942,10 @@ test('hudBottomBar triggers quota fetch in context mode, low-context triggers /c
   body.appendChild(convView);
 
   let quotaCalls = 0;
+  let notifyQuotaChange;
+  let modelGroups = [
+    { groupName: 'Claude Sonnet', buckets: [{ id: 'b5h', window: '5h', remainingFraction: 0.65 }] },
+  ];
   let copiedText = '';
   const fakeTraj = {
     trajectory: {
@@ -3964,36 +3974,20 @@ test('hudBottomBar triggers quota fetch in context mode, low-context triggers /c
       trajectorySummaries: { [cascadeId]: { summary: { stepCount: 2, status: 1 } } },
       userStatus: {
         cascadeModelConfigData: {
-          clientModelGroups: [
-            {
-              groupName: 'Claude Sonnet',
-              buckets: [{ id: 'b5h', window: '5h', remainingFraction: 0.65, resetTime: new Date(Date.now() + 3600000).toISOString() }],
-            },
-          ],
+          clientModelGroups: modelGroups,
         },
       },
     }),
-    subscribe: () => () => {},
+    subscribe(listener) {
+      notifyQuotaChange = listener;
+      return () => { notifyQuotaChange = null; };
+    },
   };
   const fakeSvc = {
     async getCascadeTrajectory() { return fakeTraj; },
     async retrieveUserQuotaSummary() {
       quotaCalls++;
-      return {
-        groups: [
-          {
-            displayName: 'Claude Sonnet',
-            buckets: [
-              {
-                bucketId: 'b5h',
-                window: '5h',
-                remaining: { case: 'remainingFraction', value: 0.65 },
-                resetTime: new Date(Date.now() + 3600000).toISOString(),
-              },
-            ],
-          },
-        ],
-      };
+      throw new Error('Unexpected active quota request');
     },
   };
   activeBox.__reactFiber$test = {
@@ -4048,8 +4042,8 @@ test('hudBottomBar triggers quota fetch in context mode, low-context triggers /c
     assert.equal(res.status, 'ok');
     await new Promise((r) => setTimeout(r, 120));
 
-    // 1. hudBottomBar must trigger quota fetch even when ringMode is 'context'
-    assert.ok(quotaCalls >= 1, 'Expected hudBottomBar to trigger quota fetch in context mode');
+    // 1. The bottom HUD reads the quota already present in the client store.
+    assert.equal(quotaCalls, 0);
     const botBar = card.querySelector('.ag-cs-hud-bottom-bar');
     assert.ok(botBar && botBar.innerHTML.includes('65%'), `Expected bottom HUD bar to render 65% quota, got ${botBar?.innerHTML}`);
 
@@ -4095,6 +4089,38 @@ test('hudBottomBar triggers quota fetch in context mode, low-context triggers /c
     const stAfter = sandbox.window.__agClaudeStyle.getState();
     assert.equal(stAfter.cfg.palette, 'claude');
     assert.equal(stAfter.cfg.hudCompact, true);
+
+    const runtime = sandbox.window.__agClaudeStyle;
+    runtime.refreshConfig({ ...cdp.DEFAULT_CONFIG, ringMode: 'both', hudBottomBar: true, hudRimProgress: true, hudRimSource: 'quota' });
+    runtime.openContextPopover(ringBtn, 'quotas');
+    const quotaPopover = body.querySelector('.ag-cs-ctx-popover');
+    quotaPopover.querySelector('button[data-ctx-act="refresh"]')?.dispatch('click');
+    assert.ok(quotaPopover.innerHTML.includes('65.0%'));
+
+    const firstQuota = await runtime.waitForQuotaSnapshot('');
+    assert.equal(firstQuota.pools[0].remainingPct, 65);
+    const changedQuota = runtime.waitForQuotaSnapshot(firstQuota.revision);
+    modelGroups[0].buckets[0].remainingFraction = 0.42;
+    notifyQuotaChange();
+    const nextQuota = await changedQuota;
+    assert.equal(nextQuota.pools[0].remainingPct, 42);
+    assert.ok(quotaPopover.innerHTML.includes('42.0%'));
+
+    const changedCycle = runtime.waitForQuotaSnapshot(nextQuota.revision);
+    modelGroups[0].buckets.push({ id: 'claude-weekly', window: 'weekly', remainingFraction: 0.78 });
+    notifyQuotaChange();
+    const nextCycle = await changedCycle;
+    assert.equal(nextCycle.pools[0].remainingPct, 42);
+    assert.ok(quotaPopover.innerHTML.includes('78.0%'));
+
+    const clearedQuota = runtime.waitForQuotaSnapshot(nextCycle.revision);
+    modelGroups = [];
+    notifyQuotaChange();
+    assert.equal((await clearedQuota).pools.length, 0);
+    assert.ok(!quotaPopover.innerHTML.includes('42.0%'));
+    runtime.refreshConfig({ ...cdp.DEFAULT_CONFIG, ringMode: 'quota' });
+    assert.equal(ringBtn.getAttribute('data-ring-mode'), 'quota');
+    assert.equal(quotaCalls, 0);
 
     vm.runInNewContext(cdp.REMOVE_EXPRESSION, sandbox);
   } finally {

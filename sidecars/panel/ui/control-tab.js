@@ -8,6 +8,7 @@
       waitingPort: '等待 CDP', disconnected: '未连接',
       btnReinject: '✦ 立即应用并刷新', btnRemove: '还原原生界面', btnReset: '↺ 恢复全部默认设置', btnResetConfirm: '确认还原全部设置？', btnRefresh: '刷新连接状态',
       btnRelaunch: '立即重启启用', relaunching: '正在重启 Antigravity…',
+      confirmRelaunch: '确认任务已完成、编辑已保存，再重启 Antigravity。',
       catTheme: '🎨 主题', catWallpaper: '🎬 壁纸', catInteraction: '🎛 交互', catTelemetry: '📊 HUD', catPowertools: '⚡ 效率',
       wpParamsTitle: '壁纸与波纹参数',
       wpOffHint: '开启「全局窗口背景」或「仅欢迎首页」并选择媒体后，即可精细调节壁纸与波纹透明度。',
@@ -44,14 +45,13 @@
       updateBannerTitle: (cur, next) => `发现新版本 v${next}（当前 v${cur}）`,
       updateBannerNoNotes: '已准备好官方 Release 压缩包，升级过程会完整保留你的配置与本地壁纸。',
       updateBannerGitHint: '检测到当前目录为 Git 仓库，建议点击复制命令或在仓库内执行 git pull && npm run setup。',
-      btnUpdateApply: '✦ 一键升级并热重载',
+      btnUpdateApply: '✦ 安装更新',
       updatingNow: '正在下载并覆盖更新…',
-      updateReloading: '正在热重载新版本…',
       btnCopyCmd: '复制升级命令',
       copiedCmdToast: '已复制一键升级命令到剪贴板',
       btnOpenRelease: '查看 Release',
       btnUpdateDismiss: '稍后',
-      updateSuccessToast: (v) => `已升级到 v${v} 并完成热重载`,
+      updateSuccessToast: (v) => `已安装 v${v}，重启 Antigravity 后加载`,
       updateUpToDateToast: (v) => `当前 v${v} 已是最新版本`,
       updateErrToast: (e) => `更新检查/升级失败: ${e}`,
       themeStudioTitle: '主题调色工作坊',
@@ -147,6 +147,7 @@
       waitingPort: 'Waiting for CDP', disconnected: 'Disconnected',
       btnReinject: 'Apply & Refresh Now', btnRemove: 'Restore Native UI', btnReset: '↺ Reset All Settings', btnResetConfirm: 'Click Again to Reset All', btnRefresh: 'Refresh Connection',
       btnRelaunch: 'Relaunch Now', relaunching: 'Relaunching Antigravity…',
+      confirmRelaunch: 'Restart Antigravity after tasks finish and edits are saved?',
       catTheme: '🎨 Theme', catWallpaper: '🎬 Wallpaper', catInteraction: '🎛 Input', catTelemetry: '📊 HUD', catPowertools: '⚡ Tools',
       wpParamsTitle: 'Wallpaper & Ripple Tuning',
       wpOffHint: 'Select Global Window or Home Only above to fine-tune wallpaper opacity, blur, and ripple strength.',
@@ -182,14 +183,13 @@
       updateBannerTitle: (cur, next) => `Update Available: v${next} (current v${cur})`,
       updateBannerNoNotes: 'Official Release archive ready. Your config.json and local wallpapers will be preserved.',
       updateBannerGitHint: 'Git checkout detected. Copy the command or run git pull && npm run setup in your repository.',
-      btnUpdateApply: '✦ Upgrade & Hot Reload',
+      btnUpdateApply: '✦ Install Update',
       updatingNow: 'Downloading & applying update…',
-      updateReloading: 'Hot reloading new version…',
       btnCopyCmd: 'Copy Command',
       copiedCmdToast: 'Upgrade command copied to clipboard',
       btnOpenRelease: 'View Release',
       btnUpdateDismiss: 'Later',
-      updateSuccessToast: (v) => `Upgraded to v${v} and reloaded`,
+      updateSuccessToast: (v) => `Installed v${v}. Restart Antigravity to load it.`,
       updateUpToDateToast: (v) => `v${v} is already up to date`,
       updateErrToast: (e) => `Update error: ${e}`,
       themeStudioTitle: 'Theme Color Studio',
@@ -749,37 +749,16 @@
       }
     }
 
-    async function pollUntilUpgraded(targetVer) {
-      const deadline = Date.now() + 12000;
-      while (Date.now() < deadline) {
-        await new Promise((r) => setTimeout(r, 800));
-        try {
-          const res = await app.apiFetch('/api/status', { method: 'GET' });
-          if (!res.ok) continue;
-          const st = await res.json();
-          if (st?.ok) {
-            await app.refreshStatus();
-            if (!targetVer || st.version === targetVer || !st.update?.hasUpdate) {
-              return true;
-            }
-          }
-        } catch {}
-      }
-      return false;
-    }
-
     async function handleApplyUpdate() {
       if (updateApplyBusy || updateCheckBusy) return;
       const t = getT();
-      const applyBtn = document.getElementById('btn-update-apply');
       updateApplyBusy = true;
       renderUpdateSection(latestUpdateState, t);
       try {
         const targetVersion = latestUpdateState?.latestVersion || '';
-        const downloadUrl = latestUpdateState?.downloadUrl || '';
         const res = await app.apiFetch('/api/update/apply', {
           method: 'POST',
-          body: JSON.stringify({ targetVersion, downloadUrl }),
+          body: JSON.stringify({ targetVersion }),
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.ok) {
@@ -790,7 +769,6 @@
           await app.refreshStatus();
           return;
         }
-        if (applyBtn) applyBtn.textContent = getT().updateReloading;
         const upgradedVer = data.updatedVersion || targetVersion;
         latestUpdateState = {
           ...(latestUpdateState || {}),
@@ -798,7 +776,6 @@
           latestVersion: upgradedVer,
           hasUpdate: false,
         };
-        await pollUntilUpgraded(upgradedVer);
         app.showToast(getT().updateSuccessToast(upgradedVer));
         renderUpdateSection(latestUpdateState, getT());
       } catch (err) {

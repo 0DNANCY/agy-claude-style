@@ -5,18 +5,16 @@ import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { queryTelemetryDashboard } from './lib/telemetry-db.mjs';
+import { createTelemetryWorker } from './lib/telemetry-worker.mjs';
 import { createPricingStore } from './lib/pricing.mjs';
-import { createQuotaTracker } from './lib/quota-tracker.mjs';
 import { fetchSshRemoteRequests, listConfiguredSshHosts } from './lib/ssh-remote.mjs';
-import { fetchSubagentTree } from './lib/subagent-tree.mjs';
+import { fetchSubagentTree, isKnownIdle } from './lib/subagent-tree.mjs';
 import { SidecarOwner } from './lib/sidecar-owner.mjs';
 import { createWallpaperStore } from './lib/wallpaper-store.mjs';
 import {
   createUpdateManager,
   openExternalReleaseUrl,
   resolveInstalledVersion,
-  triggerHotReloadAfterUpdate,
 } from './lib/updater.mjs';
 import {
   buildProxyLaunchOptions,
@@ -221,6 +219,40 @@ function safeCall(fn, fallback) {
   }
 }
 
+async function readClientQuotaSnapshot(after = '', bridge = cdp) {
+  let session;
+  try {
+    const port = bridge.readPort();
+    if (!port) return null;
+    const pages = (await bridge.listPages(port)).filter((page) =>
+      page.type === 'page' && /^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d+(?:\/|$)/i.test(page.url)
+    );
+    if (pages.length !== 1) return null;
+    const ws = new URL(pages[0].webSocketDebuggerUrl);
+    if (ws.protocol !== 'ws:' || !['127.0.0.1', 'localhost', '[::1]'].includes(ws.hostname) || ws.port !== String(port)) {
+      return null;
+    }
+    session = await bridge.CdpSession.connect(ws.href, 1200);
+    const revision = typeof after === 'string' && /^[a-z0-9]+:\d+$/.test(after) ? after : '';
+    const snapshot = await session.evaluate(
+      `window.__agClaudeStyle?.waitForQuotaSnapshot?.(${JSON.stringify(revision)}) ?? null`,
+      true
+    );
+    if (!snapshot || typeof snapshot.revision !== 'string' || !Array.isArray(snapshot.pools)) return null;
+    return {
+      revision: snapshot.revision,
+      observedAt: Number.isFinite(snapshot.observedAt) ? snapshot.observedAt : null,
+      pools: snapshot.pools.filter((pool) =>
+        typeof pool?.name === 'string' && Number.isFinite(pool.remainingPct) && pool.remainingPct >= 0 && pool.remainingPct <= 100
+      ).map(({ name, remainingPct }) => ({ name, remainingPct })),
+    };
+  } catch {
+    return null;
+  } finally {
+    session?.close();
+  }
+}
+
 async function getPanelStatus(updateMgr = sharedUpdateManager) {
   const config = safeCall(() => cdp.readConfig(), { ...cdp.DEFAULT_CONFIG });
   const watcher = safeCall(() => readWatcherStatus(), { alive: false, pid: null });
@@ -389,11 +421,13 @@ async function maybeAutoRelaunchForProxyColdStart({
   resetGuardFn = cdp.resetRelaunchGuard,
   isRelaunchInProgressFn = cdp.isRelaunchInProgress,
   relaunchFn = cdp.relaunchAntigravityWithCdp,
+  isIdleFn = isKnownIdle,
   nowMs = Date.now(),
   logFn = null,
 } = {}) {
   const cfg = readConfigFn();
-  if (!cfg || cfg.proxyEnabled !== true) return { triggered: false, reason: 'disabled' };
+  if (cfg?.proxyEnabled !== true || cfg.autoRelaunchWithCdp !== true) return { triggered: false, reason: 'disabled' };
+  if (!(await isIdleFn())) return { triggered: false, reason: 'host-busy-or-unknown' };
   const normalizedUrl = normalizeProxyUrl(cfg.proxyUrl);
   if (!normalizedUrl) return { triggered: false, reason: 'invalid-url' };
 
@@ -519,6 +553,13 @@ async function startPanelSidecar() {
     return { ok: true, removed };
   }), 'POST');
   app.api('/api/relaunch', guardApi(async () => {
+    const activity = await fetchSubagentTree({ force: true });
+    if (activity.hasActiveWork || activity.running.length > 0) {
+      return new Response(JSON.stringify({ ok: false, error: 'Antigravity has active tasks. Wait for them to finish before restarting.' }), {
+        status: 409,
+        contentType: 'application/json',
+      });
+    }
     const cfg = cdp.readConfig();
     if (typeof cdp.resetRelaunchGuard === 'function') {
       cdp.resetRelaunchGuard({ reason: 'manual-relaunch' });
@@ -567,21 +608,10 @@ async function startPanelSidecar() {
     }
   }
 
-  const pricingStore = createPricingStore({
-    cachePath: join(cdp.STATE_DIR, 'pricing-cache.json'),
-  });
+  const pricingCachePath = join(cdp.STATE_DIR, 'pricing-cache.json');
+  const pricingStore = createPricingStore({ cachePath: pricingCachePath });
+  const telemetry = createTelemetryWorker(pricingCachePath);
   void pricingStore.refresh({ force: false });
-
-  const quotaTracker = createQuotaTracker({
-    filePath: join(cdp.STATE_DIR, 'quota-daily.json'),
-    ownsFn: sidecarOwner ? () => sidecarOwner.owns() : null,
-    allowRediscover: !isTestHost,
-  });
-  void quotaTracker.sampleNow({ force: true });
-  const quotaTimer = setInterval(() => {
-    void quotaTracker.sampleNow({ force: false });
-  }, 60_000);
-  if (typeof quotaTimer.unref === 'function') quotaTimer.unref();
 
   if (String(process.env.ANTIGRAVITY_LS_ADDRESS || '').trim() !== 'test.invalid') {
     // Fallback check in case startPanelSidecar() was called directly without the top-level boot trigger
@@ -602,21 +632,8 @@ async function startPanelSidecar() {
   app.api('/api/update/apply', guardApi(async (data) => {
     const res = await sharedUpdateManager.apply({
       targetVersion: String(data?.targetVersion || ''),
-      downloadUrl: String(data?.downloadUrl || ''),
     });
-    if (res?.ok && !res.alreadyLatest) {
-      const t = setTimeout(() => {
-        void triggerHotReloadAfterUpdate({
-          injectOnceFn: injectOnce,
-          installDir: PLUGIN_INSTALL_DIR,
-          stateDir: cdp.STATE_DIR,
-          cdpModule: cdp,
-        }).catch(() => {});
-      }, 350);
-      if (typeof t.unref === 'function') t.unref();
-      return { ...res, reloadScheduled: true };
-    }
-    return res;
+    return res?.ok && !res.alreadyLatest ? { ...res, requiresRestart: true } : res;
   }), 'POST');
 
   app.api('/api/update/open-url', guardApi(async (data) => {
@@ -641,6 +658,11 @@ async function startPanelSidecar() {
     return await fetchSubagentTree();
   }), 'GET');
 
+  app.api('/api/quota/snapshot', guardApi(async (data) => ({
+    ok: true,
+    snapshot: await readClientQuotaSnapshot(data?.after),
+  })), 'POST');
+
   app.api('/api/telemetry', guardApi(async (data) => {
     const cfg = cdp.readConfig();
     const range = String(data?.range || '7d');
@@ -662,9 +684,9 @@ async function startPanelSidecar() {
       }
       lastSshSync = sshInfo;
     }
-    const extraRequests = includeSsh && sshInfo.ok ? sshInfo.requests : [];
-    // Decouple local SQLite/JSONL dashboard load from remote quota RPC so dashboard renders instantly.
-    const dash = queryTelemetryDashboard({
+    const extraRequests = includeSsh && sshInfo.ok ? sshInfo.requests : null;
+    const pricing = pricingStore.getMeta();
+    const dash = await telemetry.query({
       range,
       date,
       conversationId,
@@ -674,29 +696,11 @@ async function startPanelSidecar() {
       offset,
       limit,
       extraRequests,
-      priceLookup: pricingStore.lookupPrice,
+      pricingRevision: pricing.updatedAtMs,
     });
-    let weeklyQuota;
-    if (data?.syncSsh) {
-      let raceTimer = null;
-      try {
-        weeklyQuota = await Promise.race([
-          quotaTracker.sampleNow({ force: true }),
-          new Promise((resolveTimeout) => {
-            raceTimer = setTimeout(() => resolveTimeout(quotaTracker.getSummary()), 2500);
-          }),
-        ]);
-      } finally {
-        if (raceTimer) clearTimeout(raceTimer);
-      }
-    } else {
-      weeklyQuota = quotaTracker.getSummary();
-      void quotaTracker.sampleNow({ force: false });
-    }
     return {
       ...dash,
-      weeklyQuota,
-      pricing: pricingStore.getMeta(),
+      pricing,
       ssh: {
         enabled: includeSsh,
         host: sshHost,
@@ -962,7 +966,7 @@ async function startPanelSidecar() {
   const shutdown = async (reason = 'shutdown') => {
     if (shuttingDown) return;
     shuttingDown = true;
-    clearInterval(quotaTimer);
+    telemetry.close();
     if (watchStandbyTimer) {
       clearInterval(watchStandbyTimer);
       watchStandbyTimer = null;
@@ -1089,6 +1093,7 @@ export {
   isLocalHostRequest,
   inspectCompanionPlugin,
   readWatcherStatus,
+  readClientQuotaSnapshot,
   resolveCdpPollStatus,
   getPanelStatus,
   applyConfigUpdate,
