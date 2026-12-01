@@ -815,6 +815,12 @@
     return 0;
   }
 
+  const NON_TOOL_CONTEXT_KINDS = new Set(['USER_INPUT', 'PLANNER_RESPONSE', 'CHECKPOINT', 'SYSTEM_MESSAGE']);
+
+  function isToolResultKind(kind) {
+    return !NON_TOOL_CONTEXT_KINDS.has(kind.toUpperCase());
+  }
+
   // Extract live active-conversation metrics, per-call telemetry, breakdown trees,
   // streaming speeds, and budgets for the composer footer, turn badges, and inspector popover.
   function analyzeActiveConversation(trajObj, opts = {}) {
@@ -831,6 +837,8 @@
     const stepInfoMap = new Map();
     const stepRealIndices = new Array(steps.length);
     const realToArrIdx = new Map();
+    let latestCheckpointArrIdx = -1;
+    let latestCheckpointStepNum = -1;
     for (let idx = 0; idx < steps.length; idx++) {
       const st = steps[idx];
       const realIdx = getStepRealIndex(st, idx, stepOffset);
@@ -839,6 +847,11 @@
       if (!st) continue;
       const stepCase = st.step?.case || 'unknown';
       const val = st.step?.value || {};
+      if (stepCase === 'checkpoint') {
+        latestCheckpointArrIdx = idx;
+        const checkpointNumber = Number(val.checkpointIndex ?? -1);
+        if (checkpointNumber >= 0) latestCheckpointStepNum = checkpointNumber;
+      }
       const uri =
         val.absolutePathUri ||
         val.actionSpec?.createFile?.path?.absoluteUri ||
@@ -903,6 +916,9 @@
     let latestModelInfoMaxTokens = 0;
     let latestChatStart = null;
     let latestBreakdown = null;
+    let breakdownCheckpointIdx = -1;
+    let breakdownArrIdx = -1;
+    let latestCheckpointGmIdx = -1;
     let latestBudgets = null;
     let lastSpeed = 0;
     let lastTtft = 0;
@@ -946,9 +962,6 @@
       if (cwMeta && (cwMeta.estimatedTokensUsed || cwMeta.maxContextTokens || cwMeta.truncationReason)) {
         latestCw = cwMeta;
       }
-      if (cwMeta?.tokenBreakdown?.groups?.length) {
-        latestBreakdown = cwMeta.tokenBreakdown;
-      }
       if (val.customizationTokenBudget || val.rulesTokenBudget) {
         latestBudgets = {
           customizationTokenBudget: Number(val.customizationTokenBudget || 0),
@@ -975,13 +988,23 @@
           }
         }
       }
-      const checkpointOccurred =
+      const checkpointChanged =
         (prevCheckpointIdx >= 0 && csCheckpointIdx >= 0 && csCheckpointIdx !== prevCheckpointIdx) ||
         (csCheckpointIdx > 0 && csCheckpointIdx !== prevCheckpointIdx) ||
         (csCheckpointIdx === 0 && steps[0]?.step?.case === 'checkpoint' && prevCheckpointIdx !== 0) ||
-        Number(cwMeta?.truncationReason || 0) > 0 ||
         checkpointBetween;
       if (csCheckpointIdx >= 0) prevCheckpointIdx = csCheckpointIdx;
+      if (checkpointChanged) {
+        // A breakdown belongs to the context window in which it was captured.
+        latestBreakdown = null;
+        latestCheckpointGmIdx = i;
+      }
+      if (cwMeta?.tokenBreakdown?.groups?.length) {
+        latestBreakdown = cwMeta.tokenBreakdown;
+        breakdownCheckpointIdx = prevCheckpointIdx;
+        breakdownArrIdx = firstArrIdx;
+      }
+      const checkpointOccurred = checkpointChanged || Number(cwMeta?.truncationReason || 0) > 0;
 
       if (callCtxUsed > 0) {
         if (
@@ -1075,6 +1098,13 @@
       if (arrIndices.length > 0) callArrIndicesMap.set(callObj, arrIndices);
     }
 
+    const hasCheckpointStep = latestCheckpointArrIdx >= 0;
+    const checkpointStepIndex = hasCheckpointStep ? stepRealIndices[latestCheckpointArrIdx] : -1;
+    const hasCompactedContext = hasCheckpointStep || latestCheckpointGmIdx >= 0;
+    if (hasCheckpointStep && breakdownArrIdx <= latestCheckpointArrIdx && breakdownCheckpointIdx < checkpointStepIndex) {
+      latestBreakdown = null;
+    }
+
     // Ingest AgentState.contextWindowUsage if present (live stream or post-compaction estimate)
     const cwUsage = t.contextWindowUsage && typeof t.contextWindowUsage === 'object' ? t.contextWindowUsage : null;
     let appliedCompactionEstimate = false;
@@ -1121,25 +1151,22 @@
         if (!latestCwUsed && cwEstTokens > 0) {
           latestCwUsed = cwEstTokens;
         }
-        if (!latestBreakdown && Array.isArray(cwUsage.tokenGroups) && cwUsage.tokenGroups.length > 0) {
+        const boundary = Math.max(prevCheckpointIdx, checkpointStepIndex);
+        const liveHasComparableGmIdx = hasCwGmIdx && latestCheckpointGmIdx >= 0;
+        const liveBreakdownIsCurrent = !hasCompactedContext ||
+          (liveHasComparableGmIdx
+            ? cwGmIdx >= latestCheckpointGmIdx && (!hasCwLastStep || cwLastStepIdx >= boundary)
+            : boundary >= 0 && cwLastStepIdx >= boundary);
+        if (!latestBreakdown && liveBreakdownIsCurrent && Array.isArray(cwUsage.tokenGroups) && cwUsage.tokenGroups.length > 0) {
           latestBreakdown = { groups: cwUsage.tokenGroups };
         }
       }
     }
 
     // Capture modelInfo.maxTokens across steps (used in remote/cloud mode where contextWindowMetadata is omitted)
-    let hasCheckpointStep = false;
-    let latestCheckpointArrIdx = -1;
-    let latestCheckpointStepNum = -1;
     for (let idx = 0; idx < steps.length; idx++) {
       const st = steps[idx];
       if (!st) continue;
-      if (st.step?.case === 'checkpoint') {
-        hasCheckpointStep = true;
-        latestCheckpointArrIdx = idx;
-        const cpNum = Number(st.step?.value?.checkpointIndex ?? -1);
-        if (cpNum >= 0) latestCheckpointStepNum = cpNum;
-      }
       const md = st.metadata || st.step?.value?.metadata;
       if (Number(md?.modelInfo?.maxTokens || 0) > 0) {
         latestModelInfoMaxTokens = Number(md.modelInfo.maxTokens);
@@ -1355,6 +1382,7 @@
     const contextPct = maxContextTokens > 0 ? Math.min(100, (contextUsed / maxContextTokens) * 100) : 0;
     const contextRemainingPct =
       maxContextTokens > 0 ? Math.max(0, Math.min(100, (contextRemaining / maxContextTokens) * 100)) : 100;
+    const contextBreakdownIncomplete = (hasCompactedContext || appliedCompactionEstimate) && !latestBreakdown;
 
     let sysTokens = 0;
     let toolsTokens = 0;
@@ -1398,7 +1426,7 @@
             const sInfo = sIdx >= 0 ? stepInfoMap.get(sIdx) : null;
             if (kind === 'USER_INPUT') userMsgTokens += c.tokens;
             else if (kind === 'PLANNER_RESPONSE') botMsgTokens += c.tokens;
-            else if (kind !== 'CHECKPOINT') toolIoTokens += c.tokens;
+            else if (isToolResultKind(kind)) toolIoTokens += c.tokens;
             const label =
               sInfo && sInfo.toolName
                 ? kind === 'GENERIC'
@@ -1430,7 +1458,7 @@
       }
     }
 
-    if (!latestBreakdown && sysTokens === 0 && toolsTokens === 0) {
+    if (!contextBreakdownIncomplete && !latestBreakdown && sysTokens === 0 && toolsTokens === 0) {
       const kSys = Number(known.sysTokens || 0);
       const kTools = Number(known.toolsTokens || 0);
       if (contextUsed === 0 || kSys + kTools <= contextUsed) {
@@ -1472,13 +1500,12 @@
         }
       }
     }
-    const contextBreakdownIncomplete = !latestBreakdown && (hasCheckpointStep || appliedCompactionEstimate);
     const postBreakdownStartIdx = Math.max(
       maxBreakdownArrIdx + 1,
       latestCheckpointArrIdx + 1,
       appliedCompactionEstimate && !latestBreakdown ? lastMeasuredStepIdx + 1 : 0
     );
-    if (contextUsed > sysTokens + toolsTokens + msgTokens && steps.length - 1 >= postBreakdownStartIdx) {
+    if (!contextBreakdownIncomplete && contextUsed > sysTokens + toolsTokens + msgTokens && steps.length - 1 >= postBreakdownStartIdx) {
       const extraTokens = contextUsed - (sysTokens + toolsTokens + msgTokens);
       let postChatWeight = 0;
       let postUserWeight = 0;
@@ -1936,14 +1963,14 @@
 
     const toolMap = new Map();
     for (const mc of msgChildren) {
-      if (mc.kind === 'USER_INPUT' || mc.kind === 'PLANNER_RESPONSE' || mc.kind === 'CHECKPOINT') continue;
+      if (!isToolResultKind(mc.kind)) continue;
       const rawTool = mc.toolName ? mc.toolName.split(':')[0].trim() : mc.kind || 'tool';
       const entry = toolMap.get(rawTool) || { name: rawTool, count: 0, tokens: 0 };
       entry.count += 1;
       entry.tokens += Number(mc.tokens || 0);
       toolMap.set(rawTool, entry);
     }
-    if (toolMap.size === 0 && stepInfoMap.size > 0) {
+    if (toolMap.size === 0 && !hasCompactedContext && !appliedCompactionEstimate && stepInfoMap.size > 0) {
       for (const [stepIdx, sInfo] of stepInfoMap.entries()) {
         if (hasCheckpointStep && resolveArrIdx(stepIdx) <= latestCheckpointArrIdx) continue;
         if (!sInfo.toolName) continue;
@@ -1995,7 +2022,7 @@
       sysChildren,
       toolsChildren,
       msgChildren,
-      topSteps: [...msgChildren].sort((a, b) => b.tokens - a.tokens).slice(0, 10),
+      topSteps: msgChildren.filter((entry) => isToolResultKind(entry.kind)).sort((a, b) => b.tokens - a.tokens).slice(0, 10),
       userMsgTokens,
       botMsgTokens,
       toolIoTokens,
@@ -2660,6 +2687,7 @@
     const maxTok = data.maxContextTokens || 256000;
     const remTok = Math.max(0, maxTok - (data.contextUsed || 0));
     const remPct = maxTok > 0 ? (remTok / maxTok) * 100 : 100;
+    const toolResults = data.contextBreakdownIncomplete ? '—' : fmtInt(data.toolResultsTokens || 0);
     if (l === 'en') {
       const speedLine =
         data.displaySpeed || data.avgSpeed
@@ -2674,7 +2702,7 @@
         `- Conversation ID: ${data.cascadeId || 'N/A'}`,
         `- Model: ${data.lastCall?.modelDisplayName || 'N/A'}${data.lastCall?.responseModel ? ` (${data.lastCall.responseModel})` : ''}`,
         `- Context Remaining: ${fmtInt(remTok)} / ${fmtInt(maxTok)} tokens (${fmtPct(remPct)} free, ${fmtPct(data.contextPct)} used)`,
-        `- Context Breakdown: System ${fmtInt(data.sysTokens)} | Tools ${fmtInt(data.toolsTokens)} (${(data.toolsChildren || []).length}) | Chat ${fmtInt(data.chatMsgTokens ?? data.msgTokens)} | Tool Results ${fmtInt(data.toolResultsTokens || 0)} (${data.totalSteps} steps)`,
+        `- Context Breakdown: System ${fmtInt(data.sysTokens)} | Tools ${fmtInt(data.toolsTokens)} (${(data.toolsChildren || []).length}) | Chat ${fmtInt(data.chatMsgTokens ?? data.msgTokens)} | Tool Results ${toolResults} (${data.totalSteps} steps)`,
         `- Session Totals (${data.totalCalls} calls): Input ${fmtInt(data.sumInput)} | Cache Read ${fmtInt(data.sumCacheRead)} (${fmtPct(data.overallCacheHitPct)} hit) | Output ${fmtInt(data.sumOutput)} (Thinking ${fmtInt(data.sumThinking)}, Response ${fmtInt(data.sumResponse)})`,
         ...(data.subagentCount > 0
           ? [`- Subagents: ${data.subagentCount} spawned (${data.subagentCalls} calls, ${fmtInt(data.subagentTokens)} total tokens)`]
@@ -2708,7 +2736,7 @@
       `- ${labels.cid}: ${data.cascadeId || 'N/A'}`,
       `- ${labels.model}: ${data.lastCall?.modelDisplayName || 'N/A'}${data.lastCall?.responseModel ? ` (${data.lastCall.responseModel})` : ''}`,
       `- ${labels.rem}: ${fmtInt(remTok)} / ${fmtInt(maxTok)} tokens (${fmtPct(remPct)} ${labels.free}, ${fmtPct(data.contextPct)} ${labels.used})`,
-      `- ${labels.brk}: ${labels.sys} ${fmtInt(data.sysTokens)} | ${labels.tools} ${fmtInt(data.toolsTokens)} (${(data.toolsChildren || []).length}) | ${labels.chat} ${fmtInt(data.chatMsgTokens ?? data.msgTokens)} | ${labels.tr} ${fmtInt(data.toolResultsTokens || 0)} (${data.totalSteps} ${labels.steps})`,
+      `- ${labels.brk}: ${labels.sys} ${fmtInt(data.sysTokens)} | ${labels.tools} ${fmtInt(data.toolsTokens)} (${(data.toolsChildren || []).length}) | ${labels.chat} ${fmtInt(data.chatMsgTokens ?? data.msgTokens)} | ${labels.tr} ${toolResults} (${data.totalSteps} ${labels.steps})`,
       `- ${labels.tot} (${data.totalCalls} ${labels.calls}): ${labels.inp} ${fmtInt(data.sumInput)} | ${labels.cr} ${fmtInt(data.sumCacheRead)} (${fmtPct(data.overallCacheHitPct)} ${labels.hit}) | ${labels.out} ${fmtInt(data.sumOutput)} (${labels.thk} ${fmtInt(data.sumThinking)}, ${labels.rsp} ${fmtInt(data.sumResponse)})`,
       ...(data.subagentCount > 0
         ? [`- ${labels.sub}: ${data.subagentCount}${labels.subSpawn} (${data.subagentCalls} ${labels.calls}, ${fmtInt(data.subagentTokens)} tokens)`]

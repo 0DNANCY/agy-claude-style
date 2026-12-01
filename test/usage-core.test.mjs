@@ -1109,6 +1109,84 @@ test('analyzeActiveConversation applies live post-compaction contextWindowUsage 
   assert.equal(resumed.contextUsed, 31800, 'Newer billed request must supersede previous compaction estimate');
 });
 
+test('analyzeActiveConversation scopes context breakdowns and tool results to the current checkpoint', () => {
+  const steps = ['userInput', 'viewFile', 'plannerResponse', 'userInput', 'checkpoint', 'userInput', 'plannerResponse']
+    .map((kind) => ({ step: { case: kind, value: {} } }));
+  const group = (entries) => ({
+    name: 'Chat Messages',
+    type: 7,
+    numTokens: entries.reduce((total, [, tokens]) => total + tokens, 0),
+    children: entries.map(([name, numTokens]) => ({ name, numTokens })),
+  });
+  const call = (step, checkpointIndex, used, groups) => ({
+    stepIndices: [step],
+    metadata: { value: {
+      usage: { inputTokens: checkpointIndex < 0 ? 100000 : 30066 },
+      chatStartMetadata: {
+        checkpointIndex,
+        contextWindowMetadata: {
+          estimatedTokensUsed: used,
+          maxContextTokens: 512000,
+          ...(groups ? { tokenBreakdown: { groups } } : {}),
+        },
+      },
+    } },
+  });
+  const oldGroups = [group([['1: GENERIC', 50000]])];
+  const before = call(2, -1, 100000, oldGroups);
+  const after = call(6, 4, 40054);
+  const freshGroups = [group([['4: CHECKPOINT', 6624], ['5: USER_INPUT', 56], ['SYSTEM_MESSAGE', 195]])];
+
+  const waiting = usageCore.analyzeActiveConversation({ steps, generatorMetadata: [before, after] });
+  assert.equal(waiting.contextUsed, 40054);
+  assert.equal(waiting.contextBreakdownIncomplete, true);
+  assert.equal(waiting.toolResultsTokens, 0);
+  assert.deepEqual(waiting.toolBreakdown, []);
+  assert.match(usageCore.buildTelemetryReport(waiting, null, null, null, 'en'), /Tool Results —/);
+
+  const oldLive = usageCore.analyzeActiveConversation({
+    steps,
+    generatorMetadata: [before, after],
+    contextWindowUsage: { generatorMetadataIndex: 0, lastStepIndex: 2, tokenGroups: oldGroups },
+  });
+  assert.equal(oldLive.contextBreakdownIncomplete, true, 'An older live snapshot cannot restore the stale breakdown');
+  assert.equal(oldLive.toolResultsTokens, 0);
+
+  const fresh = usageCore.analyzeActiveConversation({
+    steps,
+    generatorMetadata: [before, call(6, 4, 40054, freshGroups)],
+  });
+  assert.equal(fresh.contextUsed, 40054);
+  assert.equal(fresh.contextBreakdownIncomplete, false);
+  assert.ok(fresh.chatMsgTokens >= 6624 + 56 + 195);
+  assert.equal(fresh.toolResultsTokens, 0);
+  assert.deepEqual(fresh.toolBreakdown, []);
+  assert.deepEqual(fresh.topSteps, []);
+
+  const pendingWithoutStep = usageCore.analyzeActiveConversation({
+    steps: steps.map((step, index) => index === 4 ? null : step),
+    generatorMetadata: [before, after],
+  });
+  assert.equal(pendingWithoutStep.contextBreakdownIncomplete, true, 'Request metadata establishes the checkpoint in a sliced view');
+  assert.equal(pendingWithoutStep.toolResultsTokens, 0);
+
+  const latestLive = usageCore.analyzeActiveConversation({
+    steps,
+    generatorMetadata: [before, after],
+    contextWindowUsage: { generatorMetadataIndex: 1, lastStepIndex: 6, tokenGroups: freshGroups },
+  });
+  assert.equal(latestLive.contextBreakdownIncomplete, false);
+  assert.equal(latestLive.toolResultsTokens, 0);
+
+  const withPostCompactTool = usageCore.analyzeActiveConversation({
+    steps: [...steps.slice(0, 6), { step: { case: 'viewFile', value: {} } }, steps[6], steps[6]],
+    generatorMetadata: [before, call(7, 4, 40054, [group([['4: CHECKPOINT', 6624], ['6: GENERIC', 235]])]), call(8, 4, 40054)],
+  });
+  assert.equal(withPostCompactTool.contextBreakdownIncomplete, false);
+  assert.equal(withPostCompactTool.toolResultsTokens, 235, 'A later omission can reuse a breakdown from the same checkpoint');
+  assert.deepEqual(withPostCompactTool.toolBreakdown, [{ name: 'read_file', count: 1, tokens: 235 }]);
+});
+
 test('usage-core excludes 5h-only bucket from bWeek, requires ttft > 0 for streaming E2E, and preserves post-compaction fallback', () => {
   // 1. 5h-only quota data must not populate bWeek with the 5h bucket
   const quotaOnly5h = usageCore.normalizeQuotaData(

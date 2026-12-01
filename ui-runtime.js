@@ -1786,6 +1786,11 @@
       data?.chatMsgTokens != null ? data.chatMsgTokens : Math.max(0, Number(data?.msgTokens || 0) - toolRes)
     );
     const overhead = Number(data?.overheadTokens || 0);
+    const breakdownPending = Boolean(data?.contextBreakdownIncomplete);
+    const breakdownPendingText = ui.compactionBreakdownPending || 'Waiting for post-compaction context details';
+    const breakdownPendingHtml = breakdownPending
+      ? `<div class="ag-cs-ctx-empty-sm" role="status">${escapeHtml(breakdownPendingText)}</div>`
+      : '';
     const draft = Number(draftEst.tokens || 0);
     const modelName = data?.lastModel || getCurrentModelLabel(card) || ui.activeModelFallback || 'Active Model';
     const remStr = `${formatCompactK(ring.remainingTokens)} / ${formatCompactK(totalW)} (${ring.contextRemainingPct.toFixed(1)}%)`;
@@ -1818,7 +1823,7 @@
       const sysChildren = Array.isArray(data?.sysChildren) ? data.sysChildren : [];
       const toolsChildren = Array.isArray(data?.toolsChildren) ? data.toolsChildren : [];
       const topSteps = Array.isArray(data?.topSteps) ? data.topSteps : [];
-      const segRows = [
+      const segRows = breakdownPending ? [] : [
         {
           id: 'sys',
           color: '#3b82f6',
@@ -1849,7 +1854,7 @@
             .map((s) => ({ name: s.label || s.name, tokens: s.tokens })),
         },
       ];
-      if (overhead > 0) {
+      if (overhead > 0 && !breakdownPending) {
         segRows.push({ id: 'overhead', color: '#64748b', label: ui.segOverhead || 'Context Overhead', val: overhead });
       }
       if (draft > 0) {
@@ -1896,6 +1901,7 @@
           </div>
         </div>
         <div class="ag-cs-ctx-sec-title">${escapeHtml(ui.ctxBreakdownTitle || 'Context Window Breakdown')}</div>
+        ${breakdownPendingHtml}
         <div class="ag-cs-ctx-rows">
           ${segRows
             .map((r) => {
@@ -1986,8 +1992,9 @@
         typeof ui.subagentsHeading === 'function'
           ? ui.subagentsHeading(data?.subagentCount || 0, data?.subagentCalls || 0, formatCompactK(data?.subagentTokens || 0))
           : `Subagents (${data?.subagentCount || 0} · ${data?.subagentCalls || 0} calls · Total ${formatCompactK(data?.subagentTokens || 0)})`;
-      const toolHead =
-        typeof ui.toolResultsHeading === 'function'
+      const toolHead = breakdownPending
+        ? ui.segToolResults || 'Tool Results'
+        : typeof ui.toolResultsHeading === 'function'
           ? ui.toolResultsHeading(formatCompactK(data?.toolResultsTokens || 0))
           : `Tool Results Leaderboard (${formatCompactK(data?.toolResultsTokens || 0)} tok)`;
       tabBodyHtml = `
@@ -2018,7 +2025,7 @@
         <div class="ag-cs-ctx-sec-title">${escapeHtml(toolHead)}</div>
         ${
           toolsList.length === 0
-            ? `<div class="ag-cs-ctx-empty-sm">${escapeHtml(ui.noToolOutputs || 'No tool output data yet.')}</div>`
+            ? breakdownPendingHtml || `<div class="ag-cs-ctx-empty-sm">${escapeHtml(ui.noToolOutputs || 'No tool output data yet.')}</div>`
             : `<div class="ag-cs-ctx-tool-list">
                 ${toolsList
                   .slice(0, 12)
@@ -2109,7 +2116,7 @@
           <span class="ag-cs-ctx-seg-tools" style="width:${pctOf(tools)}%" title="${escapeHtml(ui.toolsShort || 'Tools')}: ${formatCompactK(tools)}"></span>
           <span class="ag-cs-ctx-seg-msgs" style="width:${pctOf(msgs)}%" title="${escapeHtml(ui.segChatMessages || 'Messages')}: ${formatCompactK(msgs)}"></span>
           <span class="ag-cs-ctx-seg-toolres" style="width:${pctOf(toolRes)}%" title="${escapeHtml(ui.segToolResults || 'Tool Results')}: ${formatCompactK(toolRes)}"></span>
-          ${overhead > 0 ? `<span class="ag-cs-ctx-seg-overhead" style="width:${pctOf(overhead)}%;background:#64748b" title="${escapeHtml(ui.segOverhead || 'Context Overhead')}: ${formatCompactK(overhead)}"></span>` : ''}
+          ${overhead > 0 ? `<span class="ag-cs-ctx-seg-overhead" style="width:${pctOf(overhead)}%;background:#64748b" title="${escapeHtml(breakdownPending ? breakdownPendingText : (ui.segOverhead || 'Context Overhead') + ': ' + formatCompactK(overhead))}"></span>` : ''}
           <span class="ag-cs-ctx-seg-draft" data-ag-live-draft-seg="1" style="width:${pctOf(draft)}%" title="${escapeHtml(ui.draftWord || 'Draft')}: ${formatCompactK(draft)}"></span>
         </div>
       </div>
