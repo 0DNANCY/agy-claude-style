@@ -31,6 +31,7 @@ function getArtifactNames(version = cdp.PLUGIN_VERSION) {
 const PAYLOAD_ROOT_FILES = [
   'plugin.json',
   'mcp_config.json',
+  'hooks.json',
   'package.json',
   'LICENSE',
   'README.md',
@@ -43,7 +44,7 @@ const PAYLOAD_ROOT_FILES = [
   'install.sh',
 ];
 
-const PAYLOAD_DIRS = ['assets', 'plugin', 'sidecars', 'features', 'scripts'];
+const PAYLOAD_DIRS = ['assets', 'plugin', 'sidecars', 'features', 'scripts', 'hooks'];
 const PAYLOAD_SKIP_NAMES = new Set(['.DS_Store', 'Thumbs.db', 'desktop.ini', 'node_modules', '.watch.pid', 'watch.log', 'config.json', 'wallpapers']);
 
 function collectDirFiles(rootDir, relDir, outMap) {

@@ -1274,6 +1274,41 @@ function prepareTelemetryDashboard({
     slotCount: 12,
   });
 
+  // Compute local-only Prompt Cache heat & 5-minute TTL countdown directly from local requests (0 extra I/O, 0 RPCs).
+  const CACHE_TTL_MS = 5 * 60_000;
+  const CACHE_WARM_WINDOW_MS = 90_000;
+  let latestLocalReq = null;
+  let recentDropCount = 0;
+  for (const r of enriched) {
+    if (convoFilter && r.conversationId !== convoFilter) continue;
+    if (r.anomaly && nowMs - r.timestampMs <= 60 * 60_000) recentDropCount += 1;
+    if (!latestLocalReq || r.timestampMs > latestLocalReq.timestampMs || (r.timestampMs === latestLocalReq.timestampMs && r.stepIndex > latestLocalReq.stepIndex)) {
+      latestLocalReq = r;
+    }
+  }
+  const cacheAgeMs = latestLocalReq ? Math.max(0, nowMs - latestLocalReq.timestampMs) : null;
+  const remainingTtlMs = cacheAgeMs !== null ? Math.max(0, CACHE_TTL_MS - cacheAgeMs) : 0;
+  let cacheState = 'idle';
+  if (latestLocalReq) {
+    if (remainingTtlMs === 0) cacheState = 'cold';
+    else if (remainingTtlMs <= CACHE_WARM_WINDOW_MS) cacheState = 'warm';
+    else if ((latestLocalReq.cacheReadTokens || 0) > 0 || (latestLocalReq.cacheHitPct || 0) >= 20) cacheState = 'hot';
+    else cacheState = 'warm';
+  }
+  const cacheHealth = {
+    state: cacheState,
+    ttlMs: CACHE_TTL_MS,
+    remainingTtlMs,
+    ageMs: cacheAgeMs,
+    lastTimestampMs: latestLocalReq?.timestampMs || 0,
+    lastModel: latestLocalReq?.model || '',
+    lastConversationId: latestLocalReq?.conversationId || '',
+    lastHitPct: latestLocalReq ? Number((latestLocalReq.cacheHitPct || 0).toFixed(1)) : 0,
+    lastCacheReadTokens: latestLocalReq?.cacheReadTokens || 0,
+    lastInputTokens: latestLocalReq?.inputTokens || 0,
+    recentDropCount,
+  };
+
   return {
     ok: true,
     range,
@@ -1281,6 +1316,7 @@ function prepareTelemetryDashboard({
     conversationId: convoFilter,
     updatedAtMs: nowMs,
     todaySummary,
+    cacheHealth,
     summary: {
       totalRequests,
       totalTokens: totalInput + totalOutput,

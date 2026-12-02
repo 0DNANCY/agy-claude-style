@@ -445,8 +445,23 @@
         document.getElementById('kpi-cost').textContent = `参考费用 $${d.summary.totalCostUsd.toFixed(3)}`;
         document.getElementById('kpi-cache').textContent = `${d.summary.cacheHitPct}%`;
         const anomEl = document.getElementById('kpi-anomaly');
-        anomEl.textContent = d.summary.anomalyCount > 0 ? `⚠ 掉缓存异常 ${d.summary.anomalyCount} 次` : '缓存正常';
-        anomEl.className = 'kpi-sub' + (d.summary.anomalyCount > 0 ? ' warn' : '');
+        const ch = d.cacheHealth;
+        if (ch && ch.state && ch.state !== 'idle') {
+          const ttlSec = Math.max(0, Math.round(Number(ch.remainingTtlMs || 0) / 1000));
+          const ttlStr = ttlSec >= 60 ? `${Math.floor(ttlSec / 60)}m${ttlSec % 60 < 10 ? '0' : ''}${ttlSec % 60}s` : `${ttlSec}s`;
+          const heatLabel =
+            ch.state === 'hot'
+              ? `🔥 热态 ${ttlStr}`
+              : ch.state === 'warm'
+              ? `🧊 将冷 ${ttlStr}`
+              : '❄️ 已冷';
+          anomEl.textContent = d.summary.anomalyCount > 0 ? `${heatLabel} · ⚠ 掉缓存 ${d.summary.anomalyCount}` : heatLabel;
+          anomEl.className = 'kpi-sub' + (d.summary.anomalyCount > 0 || ch.state === 'warm' ? ' warn' : '');
+        } else {
+          anomEl.textContent = d.summary.anomalyCount > 0 ? `⚠ 掉缓存异常 ${d.summary.anomalyCount} 次` : '缓存正常';
+          anomEl.className = 'kpi-sub' + (d.summary.anomalyCount > 0 ? ' warn' : '');
+        }
+        if (typeof app.onTelemetryData === 'function') app.onTelemetryData(d);
         document.getElementById('kpi-src').textContent = d.ssh?.enabled ? `本机 + SSH (${d.ssh.count})` : '本机';
         const latEl = document.getElementById('kpi-latency');
         if (latEl) {
@@ -818,8 +833,65 @@
         const res = await app.apiFetch('/api/subagents', { method: 'GET' });
         const tree = await res.json();
         renderSubagentTree(tree);
+        const activeSubCount = (Array.isArray(tree?.running) ? tree.running : []).reduce(
+          (sum, item) => sum + (Number(item?.activeSubagentCount) || 0),
+          0
+        );
+        if (typeof app.onSubagentsData === 'function') app.onSubagentsData(activeSubCount);
       } catch {}
     }
+
+    function renderGuardrails(data) {
+      const badgeEl = document.getElementById('guardrails-summary');
+      const statsEl = document.getElementById('guard-stats-row');
+      const listEl = document.getElementById('cp-list');
+      const diffEl = document.getElementById('cp-diff-box');
+      if (!badgeEl || !statsEl || !listEl) return;
+      const g = data?.guard || {};
+      const cps = Array.isArray(data?.checkpoints) ? data.checkpoints : [];
+      badgeEl.textContent = `熔断 ${g.totalTrips || 0} · 快照 ${cps.length}`;
+      statsEl.innerHTML = `
+        <span class="vital-pill">🛡️ 熔断护航 ${g.totalTrips || 0} 次</span>
+        <span class="vital-pill">✅ 测试 ${g.greenStreak || 0} 连绿</span>
+        <span class="vital-pill">🎉 红转绿 ${g.totalRedToGreen || 0} 次</span>
+      `;
+      listEl.innerHTML = '';
+      if (cps.length === 0) {
+        listEl.innerHTML = '<div class="muted" style="font-size:11px;padding:4px 0;">暂无 Git 隐式快照（开启「回合前自动 Git 隐式快照」后自动捕获）</div>';
+        if (diffEl) diffEl.hidden = true;
+        return;
+      }
+      for (const cp of cps.slice(0, 8)) {
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'cp-item';
+        row.innerHTML = `
+          <span class="cp-ref">${escapeHtml(cp.ref || '')}</span>
+          <span class="cp-meta">${escapeHtml(cp.repoName || '')} · ${Number(cp.changedCount || 0)} 变更 · ${fmtDateTime(cp.ts)}</span>
+        `;
+        row.title = cp.label ? `输入上下文：${cp.label}` : '点击查看快照文件变更统计';
+        row.addEventListener('click', async () => {
+          if (!diffEl) return;
+          diffEl.hidden = false;
+          diffEl.textContent = '正在读取只读 Git 快照明细…';
+          try {
+            const res = await app.apiFetch('/api/cockpit/checkpoint/diff', {
+              method: 'POST',
+              body: JSON.stringify({ id: cp.id }),
+            });
+            const d = await res.json();
+            diffEl.textContent = d.ok ? d.stat || '(干净工作区，无未提交变更)' : `无法查看: ${d.error || 'unknown'}`;
+          } catch (err) {
+            diffEl.textContent = `读取失败: ${err.message}`;
+          }
+        });
+        listEl.appendChild(row);
+      }
+    }
+
+    document.getElementById('guardrails-head')?.addEventListener('click', () => {
+      document.getElementById('sec-guardrails')?.classList.toggle('is-collapsed');
+    });
     const pricingBtn = document.getElementById('btn-dash-pricing');
     if (pricingBtn) {
       pricingBtn.addEventListener('click', async () => {
@@ -864,6 +936,7 @@
         clientQuotaSnapshot = null;
       },
       refresh,
+      renderGuardrails,
     };
   };
 })(window);

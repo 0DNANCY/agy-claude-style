@@ -1,5 +1,6 @@
 // Aux Pane Sidecar UI server for AGY Claude Style (agy-claude-style).
 // Uses Antigravity built-in sidecar_sdk and exits cleanly via host /healthz watchdog.
+import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, unlinkSync, watch } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
@@ -28,6 +29,7 @@ const require = createRequire(import.meta.url);
 let cdp = require('../../cdp.js');
 let { injectOnce, createWatchController } = require('../../inject.js');
 const lifecycle = require('../../plugin/host-lifecycle.js');
+const petEggs = require('../../pet-eggs.js');
 const { createWallpaperMediaServer } = require('../../wallpaper-server.js');
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -505,14 +507,18 @@ async function startPanelSidecar() {
 
   const uiDir = join(__dirname, 'ui');
   const uiAssets = [
-    ['/ui/panel.css', 'panel.css', 'text/css; charset=utf-8'],
-    ['/ui/control-tab.js', 'control-tab.js', 'application/javascript; charset=utf-8'],
-    ['/ui/dashboard-tab.js', 'dashboard-tab.js', 'application/javascript; charset=utf-8'],
-    ['/ui/remote-tab.js', 'remote-tab.js', 'application/javascript; charset=utf-8'],
+    ['/ui/panel.css', join(uiDir, 'panel.css'), 'text/css; charset=utf-8'],
+    ['/ui/control-tab.js', join(uiDir, 'control-tab.js'), 'application/javascript; charset=utf-8'],
+    ['/ui/dashboard-tab.js', join(uiDir, 'dashboard-tab.js'), 'application/javascript; charset=utf-8'],
+    ['/ui/remote-tab.js', join(uiDir, 'remote-tab.js'), 'application/javascript; charset=utf-8'],
+    ['/ui/pet-stage.js', join(uiDir, 'pet-stage.js'), 'application/javascript; charset=utf-8'],
+    ['/ui/mascot-core.js', join(PLUGIN_INSTALL_DIR, 'mascot-core.js'), 'application/javascript; charset=utf-8'],
+    ['/ui/pet-eggs.js', join(PLUGIN_INSTALL_DIR, 'pet-eggs.js'), 'application/javascript; charset=utf-8'],
+    ['/ui/crab-assets.js', join(PLUGIN_INSTALL_DIR, 'crab-assets.js'), 'application/javascript; charset=utf-8'],
   ];
-  for (const [route, fileName, contentType] of uiAssets) {
+  for (const [route, absPath, contentType] of uiAssets) {
     app.page(route, () => {
-      const content = readFileSync(join(uiDir, fileName), 'utf8');
+      const content = readFileSync(absPath, 'utf8');
       return new Response(content, {
         status: 200,
         contentType,
@@ -657,6 +663,92 @@ async function startPanelSidecar() {
   app.api('/api/subagents', guardApi(async () => {
     return await fetchSubagentTree();
   }), 'GET');
+
+  function readStateJson(fileName, fallback) {
+    try {
+      const fp = join(cdp.STATE_DIR, fileName);
+      if (!existsSync(fp)) return fallback;
+      const parsed = JSON.parse(readFileSync(fp, 'utf8'));
+      return parsed && typeof parsed === 'object' ? parsed : fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
+  app.api('/api/cockpit/guard', guardApi(async () => {
+    const hookState = readStateJson('hook-state.json', {
+      totalTrips: 0,
+      totalRedToGreen: 0,
+      greenStreak: 0,
+      lastTool: null,
+    });
+    const cpStore = readStateJson('checkpoints.json', { items: [] });
+    const evStore = readStateJson('pet-events.json', { seq: 0, events: [] });
+    const checkpoints = Array.isArray(cpStore.items) ? cpStore.items.slice(0, 15) : [];
+    const petEvents = Array.isArray(evStore.events) ? evStore.events.slice(-20) : [];
+    return {
+      ok: true,
+      guard: {
+        totalTrips: Number(hookState.totalTrips) || 0,
+        totalRedToGreen: Number(hookState.totalRedToGreen) || 0,
+        greenStreak: Number(hookState.greenStreak) || 0,
+        lastTool: hookState.lastTool || null,
+      },
+      checkpoints,
+      petEventsSeq: Number(evStore.seq) || 0,
+      petEvents,
+    };
+  }), 'GET');
+
+  app.api('/api/cockpit/checkpoint/diff', guardApi(async (data) => {
+    const targetId = String(data?.id || '').trim();
+    if (!targetId) return { ok: false, error: 'Missing checkpoint id' };
+    const cpStore = readStateJson('checkpoints.json', { items: [] });
+    const item = (Array.isArray(cpStore.items) ? cpStore.items : []).find((c) => c && c.id === targetId);
+    if (!item || !item.repoRoot || !/^[0-9a-f]{4,40}$/i.test(String(item.ref || ''))) {
+      return { ok: false, error: 'Checkpoint not found' };
+    }
+    try {
+      const stat = String(
+        execFileSync('git', ['show', '--stat', '--oneline', '--no-color', item.ref], {
+          cwd: item.repoRoot,
+          encoding: 'utf8',
+          timeout: 2500,
+          windowsHide: true,
+          stdio: ['ignore', 'pipe', 'ignore'],
+        }) || ''
+      )
+        .trim()
+        .slice(0, 4000);
+      return { ok: true, id: item.id, ref: item.ref, repoName: item.repoName || '', stat };
+    } catch (err) {
+      return { ok: false, error: err?.message || 'Unable to inspect checkpoint' };
+    }
+  }), 'POST');
+
+  app.api('/api/pet/profile', guardApi(async () => {
+    const raw = readStateJson('pet-profile.json', null);
+    return { ok: true, profile: petEggs.normalizeProfile(raw) };
+  }), 'GET');
+
+  app.api('/api/pet/profile', guardApi(async (data) => {
+    const cur = petEggs.normalizeProfile(readStateJson('pet-profile.json', null));
+    const incoming = petEggs.normalizeProfile(data?.profile || data || {});
+    const merged = petEggs.normalizeProfile({
+      affinity: Math.max(cur.affinity, incoming.affinity),
+      snacksFed: Math.max(cur.snacksFed, incoming.snacksFed),
+      pokes: Math.max(cur.pokes, incoming.pokes),
+      pets: Math.max(cur.pets, incoming.pets),
+      unlocked: [...new Set([...cur.unlocked, ...incoming.unlocked])],
+      highScoreBugCatcher: Math.max(cur.highScoreBugCatcher, incoming.highScoreBugCatcher),
+      updatedAtMs: Date.now(),
+    });
+    try {
+      mkdirSync(cdp.STATE_DIR, { recursive: true });
+      cdp.writeFileAtomic(join(cdp.STATE_DIR, 'pet-profile.json'), JSON.stringify(merged, null, 2) + '\n');
+    } catch {}
+    return { ok: true, profile: merged };
+  }), 'POST');
 
   app.api('/api/quota/snapshot', guardApi(async (data) => ({
     ok: true,

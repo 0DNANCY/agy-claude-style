@@ -14,6 +14,9 @@
     <button type="button" class="tab-btn" data-tab="remote" id="tab-remote">🌐 代理与远程</button>
   </div>
 
+  <!-- Persistent Zero-CDP Clawd Co-Pilot Stage & Dark Cockpit Vital Strip -->
+  <div class="pet-copilot-bar" id="pet-copilot-bar"></div>
+
   <!-- TAB 1: Control Room -->
   <div class="tab-pane is-active" id="pane-control">
     <div class="header-card is-compact">
@@ -94,6 +97,8 @@
       <input type="text" id="ctrl-search" placeholder="搜索全部设置项…" />
       <button type="button" class="ctrl-fold-btn" id="btn-ctrl-fold" hidden title="清除搜索">清除</button>
     </div>
+
+    <div class="ctrl-presets-bar" id="ctrl-presets-bar"></div>
 
     <div class="ctrl-cat-bar" id="ctrl-cat-bar"></div>
 
@@ -179,6 +184,18 @@
           <span>悬浮查看明细 · 点击按日筛选</span>
           <span class="heat-legend">少<i data-l="0"></i><i data-l="1"></i><i data-l="2"></i><i data-l="3"></i><i data-l="4"></i>多</span>
         </div>
+      </div>
+    </div>
+
+    <div class="section" id="sec-guardrails">
+      <button type="button" class="section-head" id="guardrails-head">
+        <span class="section-title">🛡️ 护栏熔断与 Git 隐式快照</span>
+        <span class="section-badge" id="guardrails-summary">待命</span>
+      </button>
+      <div class="section-body">
+        <div class="guard-stats-row" id="guard-stats-row"></div>
+        <div class="cp-list" id="cp-list"></div>
+        <pre class="cp-diff-box" id="cp-diff-box" hidden></pre>
       </div>
     </div>
 
@@ -308,6 +325,10 @@
 
   <div class="toast" id="toast"></div>
 
+  <script src="/ui/mascot-core.js"></script>
+  <script src="/ui/pet-eggs.js"></script>
+  <script src="/ui/crab-assets.js"></script>
+  <script src="/ui/pet-stage.js"></script>
   <script src="/ui/control-tab.js"></script>
   <script src="/ui/dashboard-tab.js"></script>
   <script src="/ui/remote-tab.js"></script>
@@ -355,6 +376,7 @@
     let controlTab = null;
     let dashboardTab = null;
     let remoteTab = null;
+    let petStage = null;
 
     let lastRenderedConfigJson = '';
     const app = {
@@ -376,6 +398,7 @@
           controlTab.renderStaticChrome();
           controlTab.renderForm(currentConfig);
           remoteTab.syncForm(currentConfig, { force: true });
+          petStage?.syncConfig(currentConfig);
           showToast(data.ok ? '已保存配置' : `配置校验失败: ${(data.rejected || [data.error || res.status]).join(',')}`);
           return Boolean(data.ok);
         } catch (err) {
@@ -405,6 +428,7 @@
             lastRenderedConfigJson = nextCfgJson;
           }
           remoteTab.syncForm(currentConfig, { preserveDirty: preserveInteractive });
+          petStage?.syncConfig(currentConfig);
           if (st.pendingNav) {
             navigateToTarget(st.pendingNav);
           }
@@ -433,11 +457,21 @@
           btns.forEach((b) => (b.disabled = false));
         }
       },
+      onTelemetryData(dash) {
+        petStage?.updateTelemetry(dash);
+      },
+      onSubagentsData(count) {
+        petStage?.setSubagentState(count);
+      },
+      onGuardData(guardData) {
+        dashboardTab?.renderGuardrails?.(guardData);
+      },
     };
 
     controlTab = window.AGYPanelControl(app);
     dashboardTab = window.AGYPanelDashboard(app);
     remoteTab = window.AGYPanelRemote(app);
+    petStage = window.AGYPanelPetStage ? window.AGYPanelPetStage(app) : null;
 
     function activateTopTab(tabName) {
       if (activeTab === 'dashboard' && tabName !== 'dashboard') dashboardTab.onDeactivate();

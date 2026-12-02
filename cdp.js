@@ -74,6 +74,9 @@ const DEFAULT_CONFIG = {
   homeRipple: true,
   composerRestyle: true,
   mascot: 'crab',
+  petMode: 'companion',
+  petPersonality: 'cozy',
+  petAccessory: 'auto',
   logoInk: 'accent',
   inlineStats: true,
   ringMode: 'context',
@@ -109,6 +112,10 @@ const DEFAULT_CONFIG = {
   pinnedSidebarExtensions: [],
   sidebarExtensionsExpanded: false,
   hideOnClose: true,
+  loopBreakerEnabled: true,
+  loopBreakerThreshold: 3,
+  gitShadowCheckpoint: true,
+  hookInlineStatus: false,
   sshRemoteStats: false,
   sshHost: '',
   proxyEnabled: false,
@@ -146,6 +153,9 @@ const CONFIG_VALIDATORS = {
   homeRipple: 'boolean',
   composerRestyle: 'boolean',
   mascot: ['crab', 'off'],
+  petMode: ['focus', 'companion', 'playground'],
+  petPersonality: ['cozy', 'tsundere', 'zen'],
+  petAccessory: ['auto', 'none', 'scholar-hat', 'conductor-bowtie', 'breaker-shield', 'tidy-headband', 'night-moon', 'green-crown', 'contra-visor', 'duck-buddy'],
   logoInk: ['accent', 'foreground'],
   inlineStats: 'boolean',
   ringMode: ['context', 'quota', 'both'],
@@ -181,6 +191,10 @@ const CONFIG_VALIDATORS = {
   pinnedSidebarExtensions: { type: 'string[]', maxItems: 32, minItemLength: 1, maxItemLength: 128 },
   sidebarExtensionsExpanded: 'boolean',
   hideOnClose: 'boolean',
+  loopBreakerEnabled: 'boolean',
+  loopBreakerThreshold: { type: 'integer', min: 2, max: 10 },
+  gitShadowCheckpoint: 'boolean',
+  hookInlineStatus: 'boolean',
   sshRemoteStats: 'boolean',
   sshHost: { type: 'string', maxLength: 512, kind: 'sshHost' },
   proxyEnabled: 'boolean',
@@ -226,6 +240,10 @@ function redactProxyUrlString(raw) {
 function sanitizeConfigForPage(config) {
   if (!config || typeof config !== 'object') return config;
   const out = { ...config };
+  delete out.loopBreakerEnabled;
+  delete out.loopBreakerThreshold;
+  delete out.gitShadowCheckpoint;
+  delete out.hookInlineStatus;
   if (typeof out.proxyUrl === 'string' && out.proxyUrl) {
     out.proxyUrl = redactProxyUrlString(out.proxyUrl);
   }
@@ -235,6 +253,7 @@ function sanitizeConfigForPage(config) {
 const HOST_ONLY_CONFIG_KEYS = new Set([
   'autoRelaunchWithCdp', 'proxyEnabled', 'proxyUrl', 'proxyBypass', 'proxyForceHttp1',
   'sshRemoteStats', 'sshHost', 'wpFile', 'stagePromptInjection',
+  'loopBreakerEnabled', 'loopBreakerThreshold', 'gitShadowCheckpoint', 'hookInlineStatus',
 ]);
 
 function isRendererConfigKey(key) {
@@ -552,7 +571,7 @@ function readCss() {
   return fs.readFileSync(path.join(__dirname, 'style.css'), 'utf8');
 }
 
-const RUNTIME_PARTS = ['i18n-locales.js', 'i18n-core.js', 'sidecar-core.js', 'usage-core.js', 'ripple-core.js', 'mascot-core.js', 'crab-assets.js', 'effort-core.js', 'perf-assets.js', 'ui-rewind.js', 'features/theme-engine.js', 'features/wallpaper.js', 'features/branch-edit.js', 'features/file-menu.js', 'features/task-progress.js', 'features/extensions-dock.js', 'features/hide-on-close.js', 'features/unread-title.js', 'features/stage-collapse.js', 'features/sidebar-polish.js', 'ui-runtime.js'];
+const RUNTIME_PARTS = ['i18n-locales.js', 'i18n-core.js', 'sidecar-core.js', 'usage-core.js', 'ripple-core.js', 'mascot-core.js', 'pet-eggs.js', 'crab-assets.js', 'effort-core.js', 'perf-assets.js', 'ui-rewind.js', 'features/theme-engine.js', 'features/wallpaper.js', 'features/branch-edit.js', 'features/file-menu.js', 'features/task-progress.js', 'features/extensions-dock.js', 'features/hide-on-close.js', 'features/unread-title.js', 'features/stage-collapse.js', 'features/sidebar-polish.js', 'ui-runtime.js'];
 
 function readRuntimeBundle() {
   return RUNTIME_PARTS.map((f) => fs.readFileSync(path.join(__dirname, f), 'utf8')).join('\n');

@@ -63,6 +63,7 @@
   const usageCore = globalThis.__agCsUsageCore;
   const rippleCore = globalThis.__agCsRippleCore;
   const mascotCore = globalThis.__agCsMascotCore;
+  const petEggs = globalThis.__agCsPetEggs;
   const crabAssets = globalThis.__agCsCrabAssets;
   const effortCore = globalThis.__agCsEffortCore;
   const perfAssets = globalThis.__agCsPerfAssets;
@@ -1374,6 +1375,7 @@
       previous = performance.now();
       state.waves.disturb(col, row);
       wake();
+      if (typeof notifyCrabRippleSurf === 'function') notifyCrabRippleSurf();
     };
     home.addEventListener('pointerdown', state.onPress, { passive: true });
 
@@ -1636,6 +1638,7 @@
     // Avoid innerText: reading innerText forces a synchronous Blink layout pass
     // across the whole conversation on every composer sync tick.
     const raw = ed ? readDraftText(ed).trim() : '';
+    if (raw && typeof checkCrabDraftEgg === 'function') checkCrabDraftEgg(raw);
     if (!raw || typeof usageCore.estimateTextTokens !== 'function') {
       return { tokens: 0, chars: 0, cjk: 0, words: 0, codeSymbols: 0 };
     }
@@ -2546,15 +2549,192 @@
     return entry.promise;
   }
 
-  // ── Pixel Crab Mascot Player ───────────────────────────────────────────
+  // ── Pixel Crab Mascot Player (with 6 Awakened Animations, Gestures & Easter Eggs) ──
+  const PET_PROFILE_STORAGE_KEY = 'ag-cs-pet-profile-v1';
+
+  function loadLocalPetProfile() {
+    if (!petEggs) return { affinity: 0, snacksFed: 0, pokes: 0, pets: 0, unlocked: [] };
+    try {
+      const raw = localStorage.getItem(PET_PROFILE_STORAGE_KEY);
+      if (raw) return petEggs.normalizeProfile(JSON.parse(raw));
+    } catch {}
+    return petEggs.createDefaultProfile();
+  }
+
+  function saveLocalPetProfile(profile) {
+    try {
+      localStorage.setItem(PET_PROFILE_STORAGE_KEY, JSON.stringify(profile));
+    } catch {}
+  }
+
   let crabState = {
     root: null,
     sprite: null,
     strip: null,
+    accessoryEl: null,
+    bubbleEl: null,
+    particlesEl: null,
+    menuEl: null,
     stage: mascotCore.freshStage(Date.now()),
     wasRunning: false,
+    wasCompacted: false,
     anchor: null,
+    dockOffsetX: 0,
+    musicMode: false,
+    duckMode: false,
+    discoUntil: 0,
+    surfCooldownUntil: 0,
+    lastDraftChecked: '',
+    bubbleTimer: null,
+    discoTimer: null,
+    surfTimer: null,
+    onKeyDown: null,
+    onDocClick: null,
+    sessionStartMs: Date.now(),
+    profile: loadLocalPetProfile(),
+    petting: petEggs ? petEggs.createPettingTracker() : null,
+    grumpy: petEggs ? petEggs.createGrumpyTracker() : null,
+    konami: petEggs ? petEggs.createKonamiTracker() : null,
+    cooldowns: new Map(),
   };
+
+  function crabQuoteOpts() {
+    return { language: getLang(), personality: cfg.petPersonality || 'cozy' };
+  }
+
+  function closeCrabMenu() {
+    if (crabState.menuEl) crabState.menuEl.hidden = true;
+  }
+
+  function spawnCrabParticle(glyph, count = 1) {
+    if (!crabState.particlesEl || motionReduced()) return;
+    for (let i = 0; i < count; i++) {
+      const sp = document.createElement('span');
+      sp.className = 'ag-cs-crab-particle';
+      sp.textContent = glyph;
+      const dx = Math.round((Math.random() - 0.5) * 40);
+      sp.style.setProperty('--ag-cs-p-dx', `${dx}px`);
+      sp.style.animationDelay = `${i * 70}ms`;
+      crabState.particlesEl.appendChild(sp);
+      setTimeout(() => {
+        if (sp.parentElement) sp.parentElement.removeChild(sp);
+      }, 980 + i * 70);
+    }
+  }
+
+  function setCrabClass(el, cls, on) {
+    if (!el || !el.classList) return;
+    if (on) {
+      if (typeof el.classList.add === 'function') el.classList.add(cls);
+    } else if (typeof el.classList.remove === 'function') {
+      el.classList.remove(cls);
+    }
+  }
+
+  function showCrabBubble(text, { holdMs = 4500, action = '' } = {}) {
+    if (!crabState.bubbleEl || !text) return;
+    crabState.bubbleEl.textContent = text;
+    crabState.bubbleEl.setAttribute('data-action', action || '');
+    setCrabClass(crabState.bubbleEl, 'is-clickable', Boolean(action));
+    crabState.bubbleEl.hidden = false;
+    clearTimeout(crabState.bubbleTimer);
+    crabState.bubbleTimer = setTimeout(() => {
+      if (crabState.bubbleEl) crabState.bubbleEl.hidden = true;
+    }, holdMs);
+  }
+
+  function renderCrabAccessory() {
+    if (!crabState.root || !crabState.accessoryEl || !petEggs) return;
+    const active = petEggs.resolveActiveAccessory({
+      profile: crabState.profile,
+      pref: cfg.petAccessory || 'auto',
+      date: new Date(),
+      transientId: crabState.duckMode ? 'duck-buddy' : crabState.discoUntil > Date.now() ? 'contra-visor' : '',
+    });
+    setCrabClass(crabState.root, 'is-upside-down', Boolean(active?.upsideDown));
+    if (active && active.svg) {
+      crabState.accessoryEl.innerHTML = active.svg;
+      crabState.accessoryEl.hidden = false;
+    } else {
+      crabState.accessoryEl.innerHTML = '';
+      crabState.accessoryEl.hidden = true;
+    }
+  }
+
+  function unlockCrabMilestone(id) {
+    if (!petEggs) return;
+    const res = petEggs.unlockMilestone(crabState.profile, id, Date.now());
+    if (res.newlyUnlocked) {
+      crabState.profile = res.profile;
+      saveLocalPetProfile(crabState.profile);
+      renderCrabAccessory();
+      const lbl = res.accessory?.label?.[getLang()] || res.accessory?.label?.['zh-CN'] || id;
+      showCrabBubble(`✨ ${res.accessory?.emoji || ''} ${lbl}`, { holdMs: 5200 });
+      spawnCrabParticle('✨', 3);
+    }
+  }
+
+  function triggerCrabDisco() {
+    if (!crabState.root || !petEggs) return;
+    const now = Date.now();
+    crabState.discoUntil = now + 8000;
+    crabState.root.classList.add('is-disco');
+    mascotCore.wakeFromSleep(crabState.stage, now);
+    mascotCore.takeMoment(crabState.stage, 'music', now);
+    unlockCrabMilestone('contra-visor');
+    showCrabBubble(petEggs.getQuote('konami', crabQuoteOpts()), { holdMs: 6000 });
+    spawnCrabParticle('🌈', 3);
+    renderCrabAccessory();
+    stepCrab();
+    clearTimeout(crabState.discoTimer);
+    crabState.discoTimer = setTimeout(() => {
+      if (crabState.root) crabState.root.classList.remove('is-disco');
+      renderCrabAccessory();
+      stepCrab();
+    }, 8100);
+  }
+
+  function notifyCrabRippleSurf() {
+    if (destroyed || cfg.mascot !== 'crab' || cfg.petMode === 'focus' || !crabState.root || motionReduced()) return;
+    const now = Date.now();
+    if (now < crabState.surfCooldownUntil) return;
+    crabState.surfCooldownUntil = now + 3500;
+    crabState.root.classList.add('is-surf');
+    clearTimeout(crabState.surfTimer);
+    crabState.surfTimer = setTimeout(() => {
+      if (crabState.root) crabState.root.classList.remove('is-surf');
+    }, 650);
+    if (cfg.petMode === 'playground' && petEggs) {
+      spawnCrabParticle('🌊', 2);
+      showCrabBubble(petEggs.getQuote('surfWave', crabQuoteOpts()), { holdMs: 3200 });
+    }
+  }
+
+  function checkCrabDraftEgg(rawText) {
+    if (!petEggs || cfg.mascot !== 'crab' || !crabState.root || rawText === crabState.lastDraftChecked) return;
+    crabState.lastDraftChecked = rawText;
+    const now = Date.now();
+    if (mascotCore.wakeFromSleep(crabState.stage, now)) {
+      stepCrab();
+    }
+    const egg = petEggs.evaluateDraftEasterEgg(rawText, {
+      petMode: cfg.petMode || 'companion',
+      ...crabQuoteOpts(),
+      date: new Date(now),
+      nowMs: now,
+      cooldownMap: crabState.cooldowns,
+    });
+    if (!egg) return;
+    if (egg.accessoryId) {
+      crabState.duckMode = egg.accessoryId === 'duck-buddy';
+      unlockCrabMilestone(egg.accessoryId);
+      renderCrabAccessory();
+    }
+    crabState.stage.reaction = { key: egg.animation || 'happy', mode: 'once', fresh: true };
+    showCrabBubble(egg.bubble, { holdMs: 5200 });
+    spawnCrabParticle(egg.particle || '✨', egg.confetti ? 4 : 2);
+    stepCrab();
+  }
 
   function playCrabAnimation(strip, key, mode) {
     if (crabState.stage.animation) {
@@ -2569,7 +2749,10 @@
     }
     strip.style.transform = '';
     const keyframes = [];
-    const duration = sheet.frames * crabAssets.CRAB_FRAME_MS;
+    const rate = typeof mascotCore.playbackRateForStage === 'function'
+      ? mascotCore.playbackRateForStage(crabState.stage, Date.now())
+      : 1;
+    const duration = Math.max(120, Math.round((sheet.frames * crabAssets.CRAB_FRAME_MS) / rate));
     for (let f = 0; f < sheet.frames; f++) {
       keyframes.push({
         offset: f / sheet.frames,
@@ -2636,9 +2819,13 @@
       crabState.stage.current.done = true;
       mascotCore.finishStage(crabState.stage, crabState.stage.current.key, now, Math.random);
     }
+    const extras =
+      cfg.petMode === 'playground' && Array.isArray(mascotCore.CRAB_EXTRAS_PLAYGROUND)
+        ? mascotCore.CRAB_EXTRAS_PLAYGROUND
+        : mascotCore.CRAB_EXTRAS;
     const next = mascotCore.decideStage(crabState.stage, now, crabState.stage.level, {
-      extras: mascotCore.CRAB_EXTRAS,
-      extrasAllowed: !motionReduced() && !document.hidden,
+      extras,
+      extrasAllowed: !motionReduced() && !document.hidden && cfg.petMode !== 'focus',
       random: Math.random,
     });
     const switching =
@@ -2670,6 +2857,11 @@
     root.className = 'ag-cs-crab';
     root.setAttribute('aria-hidden', 'true');
     root.setAttribute('data-ag-no-i18n', '');
+    const accessoryEl = document.createElement('span');
+    accessoryEl.className = 'ag-cs-crab-accessory';
+    accessoryEl.hidden = true;
+    root.appendChild(accessoryEl);
+
     const sprite = document.createElement('span');
     sprite.className = 'ag-cs-crab-sprite';
     const strip = document.createElement('span');
@@ -2677,30 +2869,141 @@
     sprite.appendChild(strip);
     root.appendChild(sprite);
 
+    const particlesEl = document.createElement('span');
+    particlesEl.className = 'ag-cs-crab-particles';
+    root.appendChild(particlesEl);
+
+    const bubbleEl = document.createElement('button');
+    bubbleEl.type = 'button';
+    bubbleEl.className = 'ag-cs-crab-bubble';
+    bubbleEl.hidden = true;
+    bubbleEl.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const act = bubbleEl.getAttribute('data-action');
+      if (act === 'prefill-compact' && typeof fillCompactCommand === 'function') {
+        fillCompactCommand(crabState.anchor || document);
+      }
+      bubbleEl.hidden = true;
+    });
+    root.appendChild(bubbleEl);
+
+    const menuEl = document.createElement('div');
+    menuEl.className = 'ag-cs-crab-menu';
+    menuEl.hidden = true;
+    menuEl.innerHTML =
+      '<button type="button" data-act="espresso" title="冰美式 1.25x">☕</button>' +
+      '<button type="button" data-act="cookie" title="缓存饼干">🍪</button>' +
+      '<button type="button" data-act="fish" title="小鱼干">🐟</button>' +
+      '<button type="button" data-act="duck" title="小黄鸭模式">🦆</button>' +
+      '<button type="button" data-act="music" title="Lo-Fi 听歌">🎵</button>' +
+      '<button type="button" data-act="reset-pos" title="回到右侧原位">↺</button>';
+    menuEl.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const btn = ev.target.closest('button');
+      if (!btn || !petEggs) return;
+      const act = btn.getAttribute('data-act');
+      const now = Date.now();
+      closeCrabMenu();
+      if (act === 'espresso' || act === 'cookie' || act === 'fish') {
+        const res = petEggs.feedSnack(crabState.profile, act, crabQuoteOpts(), now);
+        if (!res) return;
+        crabState.profile = res.profile;
+        saveLocalPetProfile(crabState.profile);
+        if (res.wakes) mascotCore.wakeFromSleep(crabState.stage, now);
+        if (res.forgives && crabState.grumpy) crabState.grumpy.forgive(now);
+        if (res.boostUntil > now) crabState.stage.boostUntil = res.boostUntil;
+        crabState.stage.reaction = { key: res.animation, mode: 'once', fresh: true };
+        spawnCrabParticle(res.particle, res.confetti ? 4 : 2);
+        showCrabBubble(res.bubble, { action: res.suggestCompact ? 'prefill-compact' : '' });
+        stepCrab();
+      } else if (act === 'duck') {
+        crabState.duckMode = !crabState.duckMode;
+        if (crabState.duckMode) {
+          unlockCrabMilestone('duck-buddy');
+          showCrabBubble(petEggs.getQuote('rubberDuck', crabQuoteOpts()));
+          spawnCrabParticle('🦆', 1);
+        }
+        renderCrabAccessory();
+        stepCrab();
+      } else if (act === 'music') {
+        crabState.musicMode = !crabState.musicMode;
+        if (crabState.musicMode) mascotCore.wakeFromSleep(crabState.stage, now);
+        stepCrab();
+      } else if (act === 'reset-pos') {
+        crabState.dockOffsetX = 0;
+        root.style.setProperty('--ag-cs-crab-dx', '0px');
+      }
+    });
+    root.appendChild(menuEl);
+
     const hit = document.createElement('span');
     hit.className = 'ag-cs-crab-hit';
+    hit.addEventListener('contextmenu', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      menuEl.hidden = !menuEl.hidden;
+    });
     hit.addEventListener('pointerdown', (ev) => {
       if (ev.button !== 0) return;
-      crabState.stage.quietSince = Date.now();
-      crabState.stage.press = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, lifted: false };
+      closeCrabMenu();
+      const now = Date.now();
+      if (mascotCore.wakeFromSleep(crabState.stage, now) && petEggs && cfg.petMode !== 'focus') {
+        showCrabBubble(petEggs.getQuote('waking', crabQuoteOpts()), { holdMs: 3200 });
+      }
+      crabState.stage.press = {
+        id: ev.pointerId,
+        x: ev.clientX,
+        y: ev.clientY,
+        lastX: ev.clientX,
+        startDockX: crabState.dockOffsetX,
+        lifted: false,
+      };
       try {
         hit.setPointerCapture(ev.pointerId);
       } catch {}
     });
     hit.addEventListener('pointermove', (ev) => {
+      const now = Date.now();
       const p = crabState.stage.press;
-      if (!p || p.lifted || ev.pointerId !== p.id) return;
-      if (Math.hypot(ev.clientX - p.x, ev.clientY - p.y) < 4) return;
-      p.lifted = true;
-      crabState.stage.clicks = [];
-      crabState.stage.reaction = { key: 'drag', mode: 'loop', fresh: true };
-      stepCrab();
+      if (p && ev.pointerId === p.id) {
+        const vx = ev.clientX - p.lastX;
+        p.lastX = ev.clientX;
+        if (!p.lifted) {
+          if (Math.hypot(ev.clientX - p.x, ev.clientY - p.y) < 4) return;
+          p.lifted = true;
+          crabState.stage.clicks = [];
+          crabState.stage.reaction = { key: 'drag', mode: 'loop', fresh: true };
+          stepCrab();
+        }
+        if (petEggs) {
+          root.style.setProperty('--ag-cs-crab-tilt', `${petEggs.computeDragTilt(vx)}deg`);
+        }
+        const nextDx = Math.max(-220, Math.min(20, Math.round(p.startDockX + (ev.clientX - p.x))));
+        crabState.dockOffsetX = nextDx;
+        root.style.setProperty('--ag-cs-crab-dx', `${nextDx}px`);
+        return;
+      }
+      // Hover-rub petting without holding button
+      if (ev.buttons === 0 && crabState.petting && petEggs && crabState.petting.move(ev.clientX, now)) {
+        const woke = mascotCore.wakeFromSleep(crabState.stage, now);
+        const forgave = crabState.grumpy ? crabState.grumpy.forgive(now) : false;
+        crabState.profile.pets = (crabState.profile.pets || 0) + 1;
+        crabState.profile.affinity = (crabState.profile.affinity || 0) + 1;
+        saveLocalPetProfile(crabState.profile);
+        crabState.stage.reaction = { key: 'happy', mode: 'once', fresh: true };
+        spawnCrabParticle('♥', 3);
+        if (cfg.petMode !== 'focus') {
+          showCrabBubble(petEggs.getQuote(forgave ? 'forgiven' : woke ? 'waking' : 'petting', crabQuoteOpts()));
+        }
+        stepCrab();
+      }
     });
     const endPress = (ev, allowPoke) => {
       const p = crabState.stage.press;
       if (!p || ev.pointerId !== p.id) return;
       const lifted = p.lifted;
       crabState.stage.press = null;
+      root.style.setProperty('--ag-cs-crab-tilt', '0deg');
       if (lifted) {
         crabState.stage.reaction = null;
         stepCrab();
@@ -2708,13 +3011,24 @@
       }
       if (!allowPoke) return;
       const now = Date.now();
+      crabState.profile.pokes = (crabState.profile.pokes || 0) + 1;
+      if (crabState.grumpy && petEggs && crabState.grumpy.poke(now)) {
+        crabState.stage.reaction = { key: 'error', mode: 'once', fresh: true };
+        spawnCrabParticle('💢', 2);
+        if (cfg.petMode !== 'focus') showCrabBubble(petEggs.getQuote('grumpy', crabQuoteOpts()));
+        stepCrab();
+        return;
+      }
       if (crabState.stage.clicks.length > 0 && now - crabState.stage.clicks[crabState.stage.clicks.length - 1] > 450) {
         crabState.stage.clicks = [];
       }
       crabState.stage.clicks.push(now);
       if (crabState.stage.clicks.length >= 4) {
         crabState.stage.clicks = [];
+        crabState.profile.affinity = (crabState.profile.affinity || 0) + 1;
+        saveLocalPetProfile(crabState.profile);
         crabState.stage.reaction = { key: 'tickle', mode: 'once', fresh: true };
+        spawnCrabParticle('✨', 2);
         stepCrab();
         return;
       }
@@ -2727,17 +3041,48 @@
     hit.addEventListener('pointercancel', (ev) => endPress(ev, false));
     hit.addEventListener('click', (ev) => ev.stopPropagation());
     root.appendChild(hit);
-    return { root, sprite, strip };
+
+    if (!crabState.onKeyDown && crabState.konami && typeof document.addEventListener === 'function') {
+      crabState.onKeyDown = (ev) => {
+        if (destroyed || cfg.mascot !== 'crab') return;
+        const t = ev.target;
+        const isEditable = Boolean(t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(String(t.tagName || '').toUpperCase())));
+        if (isEditable) return;
+        if (crabState.konami.push(ev.key)) triggerCrabDisco();
+      };
+      document.addEventListener('keydown', crabState.onKeyDown);
+    }
+    if (!crabState.onDocClick && typeof document.addEventListener === 'function') {
+      crabState.onDocClick = () => closeCrabMenu();
+      document.addEventListener('click', crabState.onDocClick);
+    }
+
+    return { root, sprite, strip, accessoryEl, bubbleEl, particlesEl, menuEl };
   }
 
   function unmountCrab() {
     if (crabState.stage.timer) clearTimeout(crabState.stage.timer);
     if (crabState.stage.animation) crabState.stage.animation.cancel();
+    clearTimeout(crabState.bubbleTimer);
+    clearTimeout(crabState.discoTimer);
+    clearTimeout(crabState.surfTimer);
+    if (crabState.onKeyDown) {
+      if (typeof document.removeEventListener === 'function') document.removeEventListener('keydown', crabState.onKeyDown);
+      crabState.onKeyDown = null;
+    }
+    if (crabState.onDocClick) {
+      if (typeof document.removeEventListener === 'function') document.removeEventListener('click', crabState.onDocClick);
+      crabState.onDocClick = null;
+    }
     if (crabState.root && crabState.root.parentElement) crabState.root.parentElement.removeChild(crabState.root);
     if (crabState.anchor) crabState.anchor.removeAttribute('data-ag-cs-crab-anchor');
     crabState.root = null;
     crabState.sprite = null;
     crabState.strip = null;
+    crabState.accessoryEl = null;
+    crabState.bubbleEl = null;
+    crabState.particlesEl = null;
+    crabState.menuEl = null;
     crabState.anchor = null;
     crabState.stage = mascotCore.freshStage(Date.now());
   }
@@ -2753,6 +3098,10 @@
       crabState.root = built.root;
       crabState.sprite = built.sprite;
       crabState.strip = built.strip;
+      crabState.accessoryEl = built.accessoryEl;
+      crabState.bubbleEl = built.bubbleEl;
+      crabState.particlesEl = built.particlesEl;
+      crabState.menuEl = built.menuEl;
       needsStep = true;
     }
     if (crabState.root.parentElement !== activeCard) {
@@ -2762,18 +3111,77 @@
       crabState.anchor = activeCard;
       needsStep = true;
     }
+    renderCrabAccessory();
+
     const now = Date.now();
     const isRunning = Boolean(activeInfo?.isRunning);
+    const isCompacted = Boolean(activeInfo?.hasCompactedContext || activeInfo?.appliedCompactionEstimate);
+    if (isCompacted && !crabState.wasCompacted) {
+      mascotCore.takeMoment(crabState.stage, 'compacting', now);
+      unlockCrabMilestone('tidy-headband');
+      needsStep = true;
+    }
+    crabState.wasCompacted = isCompacted;
+
     if (crabState.wasRunning && !isRunning) {
       mascotCore.takeMoment(crabState.stage, activeInfo?.hasError ? 'error' : 'attention', now);
+      if (new Date(now).getHours() < 5 && !activeInfo?.hasError) unlockCrabMilestone('night-moon');
       needsStep = true;
     }
     crabState.wasRunning = isRunning;
-    const nextLevel = mascotCore.levelFromActiveInfo(activeInfo);
+
+    const activeSubs = Number(activeInfo?.subagentCount || 0);
+    if (activeSubs >= 2) unlockCrabMilestone('conductor-bowtie');
+
+    const needsApproval = Boolean(
+      document.querySelector('[data-testid="interaction-takeover-card"], [data-testid="side-question-panel"]')
+    );
+    const hasTools = Boolean(isRunning && !activeInfo?.isThinking && Array.isArray(activeInfo?.toolBreakdown) && activeInfo.toolBreakdown.length > 0);
+    const isNightLofi = new Date(now).getHours() < 5 && cfg.petMode !== 'focus';
+
+    const enrichedInfo = activeInfo
+      ? {
+          ...activeInfo,
+          needsApproval,
+          isConducting: isRunning && activeSubs > 0,
+          activeSubagents: isRunning ? activeSubs : 0,
+          isBuilding: hasTools,
+          isThinking: Boolean(activeInfo.isThinking || crabState.duckMode),
+          isMusicMode: crabState.musicMode || crabState.discoUntil > now,
+          isNightLofi,
+        }
+      : {
+          needsApproval,
+          isThinking: crabState.duckMode,
+          isMusicMode: crabState.musicMode || crabState.discoUntil > now,
+          isNightLofi,
+        };
+
+    const nextLevel = mascotCore.levelFromActiveInfo(enrichedInfo);
     if (!crabState.stage.level || crabState.stage.level.state !== nextLevel.state) {
       crabState.stage.level = nextLevel;
       needsStep = true;
     }
+
+    if (petEggs && activeInfo) {
+      const amb = petEggs.evaluateAmbientEgg(
+        { contextPct: Number(activeInfo.contextPct || 0) },
+        {
+          petMode: cfg.petMode || 'companion',
+          ...crabQuoteOpts(),
+          date: new Date(now),
+          nowMs: now,
+          sessionStartMs: crabState.sessionStartMs,
+          cooldownMap: crabState.cooldowns,
+        }
+      );
+      if (amb) {
+        if (amb.unlockId) unlockCrabMilestone(amb.unlockId);
+        showCrabBubble(amb.bubble, { holdMs: 5500, action: amb.action || '' });
+        spawnCrabParticle(amb.particle || '✨', 2);
+      }
+    }
+
     if (needsStep || !crabState.stage.current) stepCrab();
   }
 
@@ -5602,6 +6010,43 @@
           [false, ui.offLabel || 'Off'],
         ],
       },
+      petMode: {
+        key: 'petMode',
+        title: ui.setPetModeTitle || 'Clawd Interaction Mode',
+        desc: ui.setPetModeDesc || 'Control how active Clawd easter eggs and ambient bubbles are.',
+        opts: [
+          ['focus', ui.optPetFocus || 'Focus'],
+          ['companion', ui.optPetCompanion || 'Companion'],
+          ['playground', ui.optPetPlayground || 'Playground'],
+        ],
+      },
+      petPersonality: {
+        key: 'petPersonality',
+        title: ui.setPetPersonalityTitle || 'Clawd Personality',
+        desc: ui.setPetPersonalityDesc || 'Choose Clawd bubble voice across 5 languages.',
+        opts: [
+          ['cozy', ui.optPetCozy || 'Cozy'],
+          ['tsundere', ui.optPetTsundere || 'Tsundere'],
+          ['zen', ui.optPetZen || 'Zen'],
+        ],
+      },
+      petAccessory: {
+        key: 'petAccessory',
+        title: ui.setPetAccessoryTitle || 'Clawd SVG Wardrobe',
+        desc: ui.setPetAccessoryDesc || 'Auto-equip seasonal/unlocked SVG accessories or choose one manually.',
+        opts: [
+          ['auto', ui.optPetAccAuto || 'Auto'],
+          ['none', ui.offLabel || 'Off'],
+          ['scholar-hat', '🎓'],
+          ['conductor-bowtie', '🎻'],
+          ['breaker-shield', '🛡️'],
+          ['tidy-headband', '🧹'],
+          ['night-moon', '🌙'],
+          ['green-crown', '👑'],
+          ['contra-visor', '🕶️'],
+          ['duck-buddy', '🦆'],
+        ],
+      },
     };
 
     const groups = [
@@ -5613,7 +6058,7 @@
       {
         id: 'interaction',
         title: ui.grpInteraction || 'Slider, Caret & Mascot',
-        keys: ['effortSliderStyle', 'effortAccent', 'performanceBackdrop', 'smoothCaret', 'mascot', 'homeRipple', 'rewindPanel', 'undoConfirmMode'],
+        keys: ['effortSliderStyle', 'effortAccent', 'performanceBackdrop', 'smoothCaret', 'mascot', 'petMode', 'petPersonality', 'petAccessory', 'homeRipple', 'rewindPanel', 'undoConfirmMode'],
       },
       {
         id: 'telemetry',
