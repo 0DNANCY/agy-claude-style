@@ -647,3 +647,54 @@ test('createDomTranslator protects AI output, streaming thinking spans, review/d
     globalThis.MutationObserver = prevMO;
   }
 });
+
+test('createDomTranslator localizes Cloud Credentials UI across locales while protecting credential names, pills, and hosts', () => {
+  const { doc, body, makeEl, NodeFilter, MutationObserver } = createMiniDom();
+  const prevNF = globalThis.NodeFilter;
+  const prevMO = globalThis.MutationObserver;
+  globalThis.NodeFilter = NodeFilter;
+  globalThis.MutationObserver = MutationObserver;
+
+  try {
+    const sec = makeEl('section');
+    const title = makeEl('h2', { text: 'Credentials' });
+    const desc = makeEl('p', { text: 'Configure global network secrets and environment variables for your cloud environments.' });
+    const netTitle = makeEl('h3', { text: 'Network secrets' });
+    const envTitle = makeEl('h3', { text: 'Environment variables' });
+    const addSecretBtn = makeEl('button', { text: '+ Add secret' });
+    const addVarBtn = makeEl('button', { text: '+ Add variable' });
+    const authPill = makeEl('span', { attrs: { 'data-testid': 'credential-auth-pill' }, text: 'Global' });
+    const pluginPill = makeEl('span', { attrs: { 'data-testid': 'credential-plugin-pill' }, text: 'Plugin: Settings' });
+    const hostChips = makeEl('div', { attrs: { 'data-testid': 'credential-host-chips' }, text: 'api.github.com' });
+    const cardHosts = makeEl('div', { attrs: { 'data-testid': 'chat-credential-card-hosts' }, text: 'Global' });
+    sec.append(title, desc, netTitle, envTitle, addSecretBtn, addVarBtn, authPill, pluginPill, hostChips, cardHosts);
+    body.append(sec);
+
+    const translator = i18nCore.createDomTranslator(i18nLocales.resolveLocaleBundle);
+    translator.setLanguage('zh-CN', doc);
+    assert.equal(title.textContent, '凭证');
+    assert.equal(desc.textContent, '为你的云端环境配置全局网络密钥和环境变量。');
+    assert.equal(netTitle.textContent, '网络密钥');
+    assert.equal(envTitle.textContent, '环境变量');
+    assert.equal(addSecretBtn.textContent, '+ 添加密钥');
+    assert.equal(addVarBtn.textContent, '+ 添加变量');
+    assert.equal(authPill.textContent, 'Global');
+    assert.equal(pluginPill.textContent, 'Plugin: Settings');
+    assert.equal(hostChips.textContent, 'api.github.com');
+    assert.equal(cardHosts.textContent, 'Global');
+
+    translator.setLanguage('ja', doc);
+    assert.equal(title.textContent, '認証情報');
+    assert.equal(netTitle.textContent, 'ネットワークシークレット');
+    assert.equal(envTitle.textContent, '環境変数');
+
+    translator.setLanguage('en', doc);
+    assert.equal(title.textContent, 'Credentials');
+    assert.equal(desc.textContent, 'Configure global network secrets and environment variables for your cloud environments.');
+
+    translator.destroy();
+  } finally {
+    globalThis.NodeFilter = prevNF;
+    globalThis.MutationObserver = prevMO;
+  }
+});

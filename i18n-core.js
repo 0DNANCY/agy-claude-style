@@ -118,6 +118,10 @@
     '[data-diff-type]',
     '[data-testid="csv-file-viewer"] table',
     '[data-testid="markdown-frontmatter"]',
+    '[data-testid="credential-auth-pill"]',
+    '[data-testid="credential-plugin-pill"]',
+    '[data-testid="credential-host-chips"]',
+    '[data-testid="chat-credential-card-hosts"]',
   ].join(',');
   // Conversation, thinking, review, and artifact content containers: text untouched except nested interactive controls.
   const CONTENT = [
@@ -144,6 +148,7 @@
     '[data-testid="comment-card-text"]',
     '[data-testid="pill-comment-anchor-text"]',
     '[data-testid="file-title-name"]',
+    '[data-testid^="credential-row-"] .font-medium',
     '[data-testid="markdown-code-block-preview"]',
     '[data-testid="automation-instructions-markdown"]',
     '[data-markdown-root]',
