@@ -95,7 +95,7 @@
 
   // Leave plugin-managed nodes and the PDF viewer's document text alone.
   const OPT_OUT = '[data-ag-no-i18n], [data-ag-cs-effort], [data-testid="pdf-text-layer"], .textLayer';
-  // Code / editing surfaces: text is untouched, but nested toolbar buttons (e.g. "Copy code") are UI.
+  // Code / editing / diff surfaces: text is untouched, but nested toolbar buttons (e.g. "Copy code") are UI.
   const HARD = [
     'script',
     'style',
@@ -111,14 +111,49 @@
     'select',
     '[contenteditable="true"]',
     '.monaco-editor',
+    '.cm-editor',
     '.xterm',
     '.font-mono',
+    '.code-line',
+    '[data-diff-type]',
+    '[data-testid="csv-file-viewer"] table',
+    '[data-testid="markdown-frontmatter"]',
+    '[data-testid="credential-auth-pill"]',
+    '[data-testid="credential-plugin-pill"]',
+    '[data-testid="credential-host-chips"]',
+    '[data-testid="chat-credential-card-hosts"]',
   ].join(',');
-  // Conversation content containers: prose/user messages untouched except interactive controls inside.
+  // Conversation, thinking, review, and artifact content containers: text untouched except nested interactive controls.
   const CONTENT = [
     '[data-testid="planner-response-text"]',
+    '[data-testid="progress-update-response-text"]',
+    '[data-testid="planner-response-debug-error"]',
+    '[data-testid="agent-message-bubble"]',
+    '[data-testid="teammate-message-bubble"]',
+    '[data-testid="live-agent-turn"]',
+    '[data-testid="live-user-turn"]',
+    '[data-testid="transcript-line-text"]',
+    '.cursor-edit',
+    '[data-testid="session-live-thinking-body"]',
+    '[data-testid="browser-subagent-thinking"]',
     '[data-testid="user-message-content"]',
     '[data-testid="user-input-step"] .bg-card',
+    'button[data-testid="session-message-quote-block"]',
+    '[data-testid="step-plan-item"]',
+    '[data-testid="ask-question-header-text"]',
+    '[data-testid="ask-question-option-text"]',
+    '[data-testid="feed-details-plan-content"]',
+    '[data-testid="feed-card-latest-reply"]',
+    '[data-testid="commentable-content"]',
+    '[data-testid="comment-card-text"]',
+    '[data-testid="pill-comment-anchor-text"]',
+    '[data-testid="file-title-name"]',
+    '[data-testid^="credential-row-"] .font-medium',
+    '[data-testid="markdown-code-block-preview"]',
+    '[data-testid="automation-instructions-markdown"]',
+    '[data-markdown-root]',
+    '.md-divider-spacing',
+    '[class*="_code:not(pre>code)"]',
     '[class*="_code:not(pre_code)"]',
     '.prose',
     '.markdown',
@@ -292,7 +327,7 @@
       const fenced = closestSel(el, fencedSel);
       if (fenced) {
         const ctl = closestSel(el, controlsSel);
-        return ctl && fenced.contains(ctl) ? 2 : 0;
+        return ctl && ctl !== fenced && fenced.contains(ctl) ? 2 : 0;
       }
       const names = closestSel(el, namesSel);
       if (!names) return 2;
@@ -366,7 +401,8 @@
       if (root.nodeType === 1) {
         if (closestSel(root, OPT_OUT)) return;
         const fenced = closestSel(root, fencedSel);
-        if (fenced && !(closestSel(root, controlsSel) && fenced.contains(closestSel(root, controlsSel)))) {
+        const ctl = fenced ? closestSel(root, controlsSel) : null;
+        if (fenced && !(ctl && ctl !== fenced && fenced.contains(ctl))) {
           if (matchesSel(root, FIELD)) doAttrs(root);
           return walkControlsIn(root);
         }

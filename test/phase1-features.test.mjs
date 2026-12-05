@@ -12,7 +12,7 @@ const branchEdit = require('../features/branch-edit.js');
 const fileMenu = require('../features/file-menu.js');
 
 test('file-actions resolves file:// URIs and dispatches open/reveal/copy safely', async () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-cs-fa-'));
+  const tmpDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'agy-cs-fa-')));
   const sampleFile = path.join(tmpDir, 'hello world.txt');
   fs.writeFileSync(sampleFile, 'hi\n', 'utf8');
   try {
