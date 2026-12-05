@@ -1,8 +1,3 @@
-> [!WARNING]
-> **项目已停止维护 (End of Maintenance)**
->
-> 本项目（`agy-claude-style`）已停止维护，不再提供后续更新与问题修复。
-> 请前往新项目继续使用与获取最新更新：**[eosglyph/agy-claude-studio](https://github.com/eosglyph/agy-claude-studio)**
 
 > [!CAUTION]
 > **重要风险提示：踩中风控红线的行为**
