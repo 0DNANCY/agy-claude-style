@@ -3,21 +3,21 @@
 (function (root) {
   const I18N = {
     'zh-CN': {
-      tabControl: '⚙ 控制室', tabDashboard: '📊 用量看板', tabRemote: '🌐 代理与远程',
+      tabControl: '控制室', tabDashboard: '用量看板', tabRemote: '代理与远程',
       connected: (p, n) => `CDP :${p} · ${n} 目标`,
       waitingPort: '等待 CDP', disconnected: '未连接',
-      btnReinject: '✦ 立即应用并刷新', btnRemove: '还原原生界面', btnReset: '↺ 恢复全部默认设置', btnResetConfirm: '确认还原全部设置？', btnRefresh: '刷新连接状态', btnMoreTitle: '更多操作',
+      btnReinject: '立即应用并刷新', btnRemove: '还原原生界面', btnReset: '恢复全部默认设置', btnResetConfirm: '确认还原全部设置？', btnRefresh: '刷新连接状态', btnMoreTitle: '更多操作',
       btnRelaunch: '立即重启启用', relaunching: '正在重启 Antigravity…', confirmRelaunch: '确认任务已完成、编辑已保存，再重启 Antigravity。', statusChecking: '检查中', metaLoading: '加载中…', statusErr: '错误',
       savedConfigToast: '已保存配置', saveRejectToast: (d) => `配置校验失败: ${d}`,
       proxyReasonNoArg: '当前 Antigravity 进程冷启动未携带独立代理参数',
       proxyReasonMismatch: (active, cfg) => `当前生效代理 (${active}) 与配置 (${cfg}) 不一致`,
       proxyReasonHttp1: '已勾选强制 HTTP/1.1，但当前进程尚未注入 GODEBUG=http2client=0',
-      catTheme: '🎨 主题', catWallpaper: '🎬 壁纸', catInteraction: '🎛 交互', catTelemetry: '📊 HUD', catPowertools: '⚡ 效率',
+      catTheme: '主题', catWallpaper: '壁纸', catInteraction: '交互', catTelemetry: 'HUD', catPowertools: '效率',
       wpParamsTitle: '壁纸与波纹参数',
       wpOffHint: '开启「全局窗口背景」或「仅欢迎首页」并选择媒体后，即可精细调节壁纸与波纹透明度。',
       wpRippleOff: '关闭 0%', wpRippleRec: '推荐 35%',
       subBlockRewind: '会话回退与编辑', subBlockProgress: '阶段折叠与提醒', subBlockGuardrails: '官方 Hooks 护栏与隐式快照（零风控）', subBlockSystem: '扩展坞与系统守护',
-      presetFocus: '🎯 Focus 极简', presetCockpit: '🎛 驾驶舱', presetStudio: '✨ Studio 氛围',
+      presetFocus: 'Focus 极简', presetCockpit: '驾驶舱', presetStudio: 'Studio 氛围',
       presetApplied: (name) => `已一键切换「${name}」场景预设`,
       clearSearch: '清除',
       cdpTitle: '未检测到 Antigravity 调试端口',
@@ -163,21 +163,21 @@
       },
     },
     en: {
-      tabControl: '⚙ Studio', tabDashboard: '📊 Dashboard', tabRemote: '🌐 Proxy & SSH',
+      tabControl: 'Studio', tabDashboard: 'Dashboard', tabRemote: 'Proxy & SSH',
       connected: (p, n) => `CDP :${p} · ${n} targets`,
       waitingPort: 'Waiting for CDP', disconnected: 'Disconnected',
-      btnReinject: 'Apply & Refresh Now', btnRemove: 'Restore Native UI', btnReset: '↺ Reset All Settings', btnResetConfirm: 'Click Again to Reset All', btnRefresh: 'Refresh Connection', btnMoreTitle: 'More actions',
+      btnReinject: 'Apply & Refresh Now', btnRemove: 'Restore Native UI', btnReset: 'Reset All Settings', btnResetConfirm: 'Click Again to Reset All', btnRefresh: 'Refresh Connection', btnMoreTitle: 'More actions',
       btnRelaunch: 'Relaunch Now', relaunching: 'Relaunching Antigravity…', confirmRelaunch: 'Restart Antigravity after tasks finish and edits are saved?', statusChecking: 'Checking', metaLoading: 'Loading…', statusErr: 'Error',
       savedConfigToast: 'Settings saved', saveRejectToast: (d) => `Validation failed: ${d}`,
       proxyReasonNoArg: 'Cold-started Antigravity process does not have standalone proxy env flags',
       proxyReasonMismatch: (active, cfg) => `Active process proxy (${active}) differs from configured (${cfg})`,
       proxyReasonHttp1: 'Force HTTP/1.1 is enabled, but GODEBUG=http2client=0 is not injected in this process yet',
-      catTheme: '🎨 Theme', catWallpaper: '🎬 Wallpaper', catInteraction: '🎛 Input', catTelemetry: '📊 HUD', catPowertools: '⚡ Tools',
+      catTheme: 'Theme', catWallpaper: 'Wallpaper', catInteraction: 'Input', catTelemetry: 'HUD', catPowertools: 'Tools',
       wpParamsTitle: 'Wallpaper & Ripple Tuning',
       wpOffHint: 'Select Global Window or Home Only above to fine-tune wallpaper opacity, blur, and ripple strength.',
       wpRippleOff: 'Off 0%', wpRippleRec: 'Rec 35%',
       subBlockRewind: 'Rewind & Editing', subBlockProgress: 'Stages & Alerts', subBlockGuardrails: 'Official Hooks & Shadow Snapshots (Zero-Risk)', subBlockSystem: 'Extensions & System',
-      presetFocus: '🎯 Focus', presetCockpit: '🎛 Cockpit', presetStudio: '✨ Studio',
+      presetFocus: 'Focus', presetCockpit: 'Cockpit', presetStudio: 'Studio',
       presetApplied: (name) => `Applied "${name}" preset`,
       clearSearch: 'Clear',
       cdpTitle: 'Antigravity Debug Port Not Detected',
@@ -623,7 +623,8 @@
       const t = getT();
       const hasSearch = Boolean(searchQuery.trim());
       btn.hidden = !hasSearch;
-      btn.textContent = t.clearSearch;
+      btn.title = t.clearSearch;
+      btn.setAttribute('aria-label', t.clearSearch);
     }
 
     function renderCategoryBar(t) {
@@ -634,9 +635,12 @@
       if (hasSearch) return;
       bar.innerHTML = '';
       for (const cat of CATEGORIES) {
+        const isActive = activeCategory === cat.id;
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'ctrl-cat-pill' + (activeCategory === cat.id ? ' is-active' : '');
+        btn.className = 'ctrl-cat-pill' + (isActive ? ' is-active' : '');
+        btn.setAttribute('role', 'tab');
+        btn.setAttribute('aria-selected', String(isActive));
         btn.setAttribute('data-cat', cat.id);
         btn.textContent = t[cat.labelKey];
         btn.addEventListener('click', () => {
@@ -694,11 +698,14 @@
       document.getElementById('tab-remote').textContent = t.tabRemote;
       const reinjectBtn = document.getElementById('btn-reinject');
       if (reinjectBtn) {
-        reinjectBtn.textContent = '↻';
         reinjectBtn.title = t.btnReinject;
+        reinjectBtn.setAttribute('aria-label', t.btnReinject);
       }
       const moreMenuBtn = document.getElementById('btn-more-menu');
-      if (moreMenuBtn) moreMenuBtn.title = t.btnMoreTitle;
+      if (moreMenuBtn) {
+        moreMenuBtn.title = t.btnMoreTitle;
+        moreMenuBtn.setAttribute('aria-label', t.btnMoreTitle);
+      }
       document.getElementById('btn-remove').textContent = t.btnRemove;
       const resetBtn = document.getElementById('btn-reset');
       if (resetBtn) {
@@ -924,7 +931,7 @@
       card.id = 'card-theme-studio';
       const head = document.createElement('div');
       head.className = 'studio-subcard-head';
-      head.innerHTML = `<span>🎨 ${t.themeStudioTitle}</span><span style="font-size:10px;color:var(--muted-fg);font-weight:400;">${t.themeStudioHint}</span>`;
+      head.innerHTML = `<span>${t.themeStudioTitle}</span><span class="studio-subcard-hint">${t.themeStudioHint}</span>`;
       card.appendChild(head);
 
       const swatches = document.createElement('div');
@@ -1059,7 +1066,7 @@
 
       const head = document.createElement('div');
       head.className = 'studio-subcard-head';
-      head.innerHTML = `<span>🎬 ${t.wpStudioTitle}</span><span style="font-size:10px;color:var(--muted-fg);">${wallpaperItems.length}</span>`;
+      head.innerHTML = `<span>${t.wpStudioTitle}</span><span class="studio-subcard-count">${wallpaperItems.length}</span>`;
       card.appendChild(head);
 
       const fileInput = document.createElement('input');
@@ -1075,8 +1082,17 @@
 
       const dropzone = document.createElement('div');
       dropzone.className = 'wp-dropzone';
+      dropzone.setAttribute('role', 'button');
+      dropzone.setAttribute('tabindex', '0');
+      dropzone.setAttribute('aria-label', t.wpDropTitle);
       dropzone.innerHTML = `<div class="wp-drop-title">${t.wpDropTitle}</div><div class="wp-drop-sub">${t.wpDropSub}</div>`;
       dropzone.addEventListener('click', () => fileInput.click());
+      dropzone.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          ev.preventDefault();
+          fileInput.click();
+        }
+      });
       dropzone.addEventListener('dragover', (ev) => {
         ev.preventDefault();
         dropzone.classList.add('is-dragover');
@@ -1142,6 +1158,9 @@
         for (const it of wallpaperItems) {
           const row = document.createElement('div');
           row.className = 'wp-item' + (cfg.wpFile === it.name ? ' is-active' : '');
+          row.setAttribute('role', 'button');
+          row.setAttribute('tabindex', '0');
+          row.setAttribute('aria-pressed', String(cfg.wpFile === it.name));
           if (it.previewUrl && it.kind === 'video') {
             const v = document.createElement('video');
             v.className = 'wp-thumb';
@@ -1187,10 +1206,17 @@
           });
           row.appendChild(delBtn);
 
-          row.addEventListener('click', () => {
+          const activateWallpaper = () => {
             const updates = { wpFile: it.name };
             if (!cfg.wpMode || cfg.wpMode === 'off') updates.wpMode = 'global';
             void app.saveUpdates(updates);
+          };
+          row.addEventListener('click', activateWallpaper);
+          row.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Enter' || ev.key === ' ') {
+              ev.preventDefault();
+              activateWallpaper();
+            }
           });
           gallery.appendChild(row);
         }
@@ -1240,6 +1266,7 @@
         range.min = String(sliderSpec.min);
         range.max = String(sliderSpec.max);
         range.step = String(sliderSpec.step);
+        range.setAttribute('aria-label', name);
         const curVal = Number.isFinite(Number(cfg[key])) ? Number(cfg[key]) : sliderSpec.def;
         range.value = String(curVal);
         range.disabled = dimmed;
@@ -1257,9 +1284,10 @@
         row.appendChild(wrap);
       } else if (!options) {
         const sw = document.createElement('label');
-        sw.className = 'switch';
+        sw.className = 'switch' + (isSubrow ? ' is-sub-switch' : '');
         const cb = document.createElement('input');
         cb.type = 'checkbox';
+        cb.setAttribute('aria-label', name);
         cb.checked = isSwitchChecked(key, cfg);
         cb.disabled = dimmed;
         cb.addEventListener('change', () => app.saveOne(key, key === 'mascot' ? (cb.checked ? 'crab' : 'off') : cb.checked));
@@ -1271,6 +1299,7 @@
       } else {
         const sel = document.createElement('select');
         sel.disabled = dimmed;
+        sel.setAttribute('aria-label', name);
         for (const [val, text] of options) {
           const opt = document.createElement('option');
           opt.value = val;
@@ -1317,8 +1346,15 @@
           (preset.id === 'cockpit' && cfg.petMode === 'companion' && cfg.hudTopBar === true && cfg.compactChatLayout === true) ||
           (preset.id === 'studio' && cfg.petMode === 'playground' && cfg.homeRipple === true);
         btn.className = 'ctrl-preset-pill' + (isMatch ? ' is-active' : '');
+        btn.setAttribute('aria-pressed', String(isMatch));
         const label = t[preset.labelKey] || preset.id;
-        btn.textContent = label;
+        const dot = document.createElement('span');
+        dot.className = 'ctrl-preset-dot';
+        dot.setAttribute('aria-hidden', 'true');
+        const txt = document.createElement('span');
+        txt.textContent = label;
+        btn.appendChild(dot);
+        btn.appendChild(txt);
         btn.addEventListener('click', async () => {
           const ok = await app.saveUpdates(preset.updates);
           if (ok) app.showToast(t.presetApplied(label));
@@ -1527,6 +1563,12 @@
       document.addEventListener('click', (ev) => {
         if (!morePop.hidden && !morePop.contains(ev.target) && ev.target !== moreBtn) {
           closeMoreMenu();
+        }
+      });
+      document.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Escape' && !morePop.hidden) {
+          closeMoreMenu();
+          moreBtn.focus();
         }
       });
     }

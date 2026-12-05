@@ -8,54 +8,44 @@
   <link rel="stylesheet" href="/ui/panel.css" />
 </head>
 <body>
-  <div class="tab-bar">
-    <button type="button" class="tab-btn is-active" data-tab="control" id="tab-control">⚙ 控制室</button>
-    <button type="button" class="tab-btn" data-tab="dashboard" id="tab-dashboard">📊 用量看板</button>
-    <button type="button" class="tab-btn" data-tab="remote" id="tab-remote">🌐 代理与远程</button>
+  <div class="tab-bar" role="tablist" aria-label="Primary sections">
+    <button type="button" class="tab-btn is-active" role="tab" aria-selected="true" aria-controls="pane-control" data-tab="control" id="tab-control">控制室</button>
+    <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="pane-dashboard" data-tab="dashboard" id="tab-dashboard">用量看板</button>
+    <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="pane-remote" data-tab="remote" id="tab-remote">代理与远程</button>
   </div>
 
   <!-- Persistent Zero-CDP Clawd Co-Pilot Stage & Dark Cockpit Vital Strip -->
   <div class="pet-copilot-bar" id="pet-copilot-bar"></div>
 
   <!-- TAB 1: Control Room -->
-  <div class="tab-pane is-active" id="pane-control">
+  <div class="tab-pane is-active" role="tabpanel" aria-labelledby="tab-control" id="pane-control">
     <div class="header-card is-compact">
       <div class="header-top">
         <div class="brand">
-          <div class="brand-badge">
-            <svg viewBox="0 0 64 64" aria-hidden="true">
-              <rect x="3" y="3" width="58" height="58" rx="14" fill="#1B1918" stroke="#D97757" stroke-width="3"/>
-              <g fill="#E07A58">
-                <rect x="14" y="13" width="6" height="6"/><rect x="44" y="13" width="6" height="6"/>
-                <rect x="11" y="19" width="9" height="4"/><rect x="44" y="19" width="9" height="4"/>
-                <rect x="14" y="23" width="36" height="17" rx="2"/><rect x="10" y="34" width="44" height="6" rx="1"/>
-                <rect x="14" y="40" width="6" height="7"/><rect x="23" y="40" width="5" height="6"/>
-                <rect x="36" y="40" width="5" height="6"/><rect x="44" y="40" width="6" height="7"/>
-              </g>
-              <g fill="#1B1918"><rect x="22" y="27" width="4" height="6"/><rect x="38" y="27" width="4" height="6"/></g>
-            </svg>
-          </div>
           <div class="brand-info">
             <div class="brand-title-row">
-              <span class="brand-title" id="brand-title">Claude Style</span>
               <span class="status-pill" id="status-pill">
                 <span class="dot" id="status-dot"></span>
                 <span id="status-text">检查中</span>
               </span>
+              <span class="brand-sub" id="meta-line">加载中…</span>
             </div>
-            <div class="brand-sub" id="meta-line">加载中…</div>
           </div>
         </div>
         <div class="header-actions-inline actions">
           <button type="button" class="btn-check-pill" id="btn-check-update">检查更新</button>
-          <button type="button" class="btn-icon-mini" id="btn-reinject" title="立即应用并刷新">↻</button>
+          <button type="button" class="btn-icon-mini" id="btn-reinject" title="立即应用并刷新" aria-label="立即应用并刷新">
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.4-3.7"/><path d="M13.5 2.5v2.8h-2.8"/></svg>
+          </button>
           <div class="header-more-wrap">
-            <button type="button" class="btn-icon-mini" id="btn-more-menu" title="更多操作" aria-expanded="false">⋯</button>
-            <div class="header-more-popover" id="header-more-popover" hidden>
-              <button type="button" id="btn-refresh">刷新连接状态</button>
-              <button type="button" id="btn-remove">还原原生界面</button>
-              <div class="more-divider"></div>
-              <button type="button" class="is-danger-item" id="btn-reset">↺ 恢复全部默认设置</button>
+            <button type="button" class="btn-icon-mini" id="btn-more-menu" title="更多操作" aria-label="更多操作" aria-haspopup="menu" aria-expanded="false">
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="8" r="1.25"/><circle cx="8" cy="8" r="1.25"/><circle cx="12.5" cy="8" r="1.25"/></svg>
+            </button>
+            <div class="header-more-popover" id="header-more-popover" role="menu" hidden>
+              <button type="button" role="menuitem" id="btn-refresh">刷新连接状态</button>
+              <button type="button" role="menuitem" id="btn-remove">还原原生界面</button>
+              <div class="more-divider" role="separator"></div>
+              <button type="button" role="menuitem" class="is-danger-item" id="btn-reset">恢复全部默认设置</button>
             </div>
           </div>
         </div>
@@ -94,21 +84,26 @@
     </div>
 
     <div class="ctrl-toolbar">
-      <input type="text" id="ctrl-search" placeholder="搜索全部设置项…" />
-      <button type="button" class="ctrl-fold-btn" id="btn-ctrl-fold" hidden title="清除搜索">清除</button>
+      <div class="ctrl-search-field">
+        <svg class="ctrl-search-icon" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg>
+        <input type="text" id="ctrl-search" placeholder="搜索全部设置项…" aria-label="Search settings" />
+        <button type="button" class="ctrl-search-clear" id="btn-ctrl-fold" hidden title="清除搜索" aria-label="Clear search">
+          <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M3 3l6 6M9 3 3 9"/></svg>
+        </button>
+      </div>
     </div>
 
-    <div class="ctrl-presets-bar" id="ctrl-presets-bar"></div>
+    <div class="ctrl-presets-bar" id="ctrl-presets-bar" role="group" aria-label="Scene presets"></div>
 
-    <div class="ctrl-cat-bar" id="ctrl-cat-bar"></div>
+    <div class="ctrl-cat-bar" id="ctrl-cat-bar" role="tablist" aria-label="Setting categories"></div>
 
     <div id="sections"></div>
   </div>
 
   <!-- TAB 2: Usage & Request Records Dashboard -->
-  <div class="tab-pane" id="pane-dashboard">
+  <div class="tab-pane" role="tabpanel" aria-labelledby="tab-dashboard" id="pane-dashboard">
     <div class="dash-topbar">
-      <select id="dash-range">
+      <select id="dash-range" aria-label="Time range">
         <option value="today">今天</option>
         <option value="24h">24 小时</option>
         <option value="7d" selected>近 7 天</option>
@@ -117,9 +112,11 @@
       </select>
       <div class="dash-top-actions">
         <span class="dash-updated" id="dash-updated"></span>
-        <button type="button" class="icon-mini-btn btn-pricing-mini" id="btn-dash-pricing" title="在线同步官方 API 参考单价">$ 单价</button>
-        <button type="button" class="auto-pill is-on" id="btn-dash-auto" title="切换 5 秒自动刷新"></button>
-        <button type="button" class="icon-mini-btn" id="btn-dash-refresh" title="立即刷新并同步 SSH">↻</button>
+        <button type="button" class="icon-mini-btn btn-pricing-mini" id="btn-dash-pricing" title="在线同步官方 API 参考单价" aria-label="同步 API 参考单价">$ 单价</button>
+        <button type="button" class="auto-pill is-on" id="btn-dash-auto" title="切换 5 秒自动刷新" aria-label="切换自动刷新"></button>
+        <button type="button" class="icon-mini-btn btn-icon-svg" id="btn-dash-refresh" title="立即刷新并同步 SSH" aria-label="立即刷新">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.4-3.7"/><path d="M13.5 2.5v2.8h-2.8"/></svg>
+        </button>
       </div>
     </div>
 
@@ -158,12 +155,12 @@
 
     <div class="section" id="sec-heatmap">
       <button type="button" class="section-head" id="heat-head">
-        <span class="section-title">🟩 用量热力图</span>
+        <span class="section-title">用量热力图</span>
         <span class="section-badge" id="heat-summary">自动定位今日</span>
       </button>
       <div class="section-body">
         <div class="heat-toolbar">
-          <div class="heat-seg" id="heat-metric-seg" role="group">
+          <div class="heat-seg" id="heat-metric-seg" role="group" aria-label="Heatmap metric">
             <button type="button" data-metric="tokens" class="is-active">Token</button>
             <button type="button" data-metric="count">请求</button>
             <button type="button" data-metric="cost">费用</button>
@@ -172,7 +169,7 @@
         </div>
         <div class="heat-today-strip" id="heat-today-strip">
           <span id="heat-today-text">今日：加载中…</span>
-          <button type="button" id="btn-filter-today" style="min-height:22px;padding:1px 7px;font-size:10.5px;">只看今日</button>
+          <button type="button" class="heat-filter-today-btn" id="btn-filter-today">只看今日</button>
         </div>
         <div class="heat-body-row">
           <div class="heat-weekdays" aria-hidden="true">
@@ -189,7 +186,7 @@
 
     <div class="section" id="sec-guardrails">
       <button type="button" class="section-head" id="guardrails-head">
-        <span class="section-title">🛡️ 护栏熔断与 Git 隐式快照</span>
+        <span class="section-title">护栏熔断与 Git 隐式快照</span>
         <span class="section-badge" id="guardrails-summary">待命</span>
       </button>
       <div class="section-body">
@@ -201,7 +198,7 @@
 
     <div class="section" id="sec-subagents">
       <button type="button" class="section-head" id="subagents-head">
-        <span class="section-title">🌳 运行任务与 Subagent 树</span>
+        <span class="section-title">运行任务与 Subagent 树</span>
         <span class="section-badge" id="subagent-summary">检测中</span>
       </button>
       <div class="section-body">
@@ -211,7 +208,7 @@
 
     <div class="section" id="sec-health">
       <button type="button" class="section-head" id="health-head">
-        <span class="section-title">🩺 模型健康状态</span>
+        <span class="section-title">模型健康状态</span>
         <span class="section-badge" id="health-summary">暂无数据</span>
       </button>
       <div class="section-body">
@@ -221,7 +218,7 @@
 
     <div class="section" id="sec-models">
       <button type="button" class="section-head" id="models-head">
-        <span class="section-title">📦 按模型统计明细</span>
+        <span class="section-title">按模型统计明细</span>
         <span class="section-badge" id="models-summary">0 模型</span>
       </button>
       <div class="section-body">
@@ -231,20 +228,20 @@
 
     <div class="section" id="sec-requests">
       <div class="section-head" style="cursor:default;">
-        <span class="section-title">📋 单次请求记录</span>
+        <span class="section-title">单次请求记录</span>
         <span class="section-badge" id="req-count">0 条</span>
       </div>
       <div class="section-body">
         <div class="req-filters">
           <div class="req-filter-top">
-            <div class="status-pills" id="req-status-pills" role="group">
+            <div class="status-pills" id="req-status-pills" role="group" aria-label="Request status filter">
               <button type="button" data-status="all" class="is-active">全部</button>
-              <button type="button" data-status="anomaly">⚠ 掉缓存</button>
-              <button type="button" data-status="error">✕ 报错</button>
+              <button type="button" data-status="anomaly">掉缓存</button>
+              <button type="button" data-status="error">报错</button>
             </div>
-            <select id="dash-model"><option value="">全部模型</option></select>
+            <select id="dash-model" aria-label="Filter by model"><option value="">全部模型</option></select>
           </div>
-          <input type="text" id="dash-search" placeholder="搜索会话标题 / 模型 / 会话ID / 报错…" />
+          <input type="text" id="dash-search" placeholder="搜索会话标题 / 模型 / 会话ID / 报错…" aria-label="Search requests" />
           <div class="active-chips" id="req-active-chips"></div>
         </div>
         <div class="req-list" id="req-list"></div>
@@ -255,10 +252,10 @@
   <div class="heat-tooltip" id="heat-tooltip" role="tooltip"></div>
 
   <!-- TAB 3: SSH Remote & TUN-Free Proxy -->
-  <div class="tab-pane" id="pane-remote">
+  <div class="tab-pane" role="tabpanel" aria-labelledby="tab-remote" id="pane-remote">
     <div class="section">
       <div class="section-head" style="cursor:default;">
-        <span class="section-title">🖥 SSH 远程会话统计（默认关闭）</span>
+        <span class="section-title">SSH 远程会话统计</span>
         <span class="section-badge" id="ssh-badge">关闭</span>
       </div>
       <div class="section-body">
@@ -267,11 +264,11 @@
             <div class="row-name">启用 SSH 远端用量合并</div>
             <div class="row-desc">无远端落盘：通过本机 ssh 只读拉取远端会话统计并入看板</div>
           </div>
-          <label class="switch"><input type="checkbox" id="sw-ssh-enabled" /><span class="switch-track"></span></label>
+          <label class="switch"><input type="checkbox" id="sw-ssh-enabled" aria-label="启用 SSH 远端用量合并" /><span class="switch-track"></span></label>
         </div>
         <div class="field-stack">
           <div class="field-label">SSH 主机名（支持 ~/.ssh/config 别名）</div>
-          <input type="text" id="inp-ssh-host" list="ssh-host-list" placeholder="例如：my-dev-server 或 user@10.0.0.2" />
+          <input type="text" id="inp-ssh-host" list="ssh-host-list" placeholder="例如：my-dev-server 或 user@10.0.0.2" aria-label="SSH 主机名" />
           <datalist id="ssh-host-list"></datalist>
           <div class="btn-2col">
             <button type="button" id="btn-ssh-save">保存主机</button>
@@ -284,7 +281,7 @@
 
     <div class="section">
       <div class="section-head" style="cursor:default;">
-        <span class="section-title">🌐 免 TUN 独立代理</span>
+        <span class="section-title">免 TUN 独立代理</span>
         <span class="section-badge" id="proxy-badge">关闭</span>
       </div>
       <div class="section-body">
@@ -294,27 +291,27 @@
             <div class="row-name">启用独立代理</div>
             <div class="row-desc">仅注入 Antigravity 进程，不改系统代理；插件加载后自动接管（macOS 无 TUN 首次登录需临时开 TUN 或带参启动，接管后可关 TUN）</div>
           </div>
-          <label class="switch"><input type="checkbox" id="sw-proxy-enabled" /><span class="switch-track"></span></label>
+          <label class="switch"><input type="checkbox" id="sw-proxy-enabled" aria-label="启用独立代理" /><span class="switch-track"></span></label>
         </div>
         <div class="field-stack">
           <div class="field-label">代理地址（http / https / socks5）</div>
-          <input type="text" id="inp-proxy-url" placeholder="例如：http://127.0.0.1:7897" />
+          <input type="text" id="inp-proxy-url" placeholder="例如：http://127.0.0.1:7897" aria-label="代理地址" />
           <div class="btn-2col" style="margin-top:4px;">
             <button type="button" id="btn-proxy-test">测试连通性</button>
-            <button type="button" class="primary" id="btn-proxy-relaunch">✦ 保存并重启生效</button>
+            <button type="button" class="primary" id="btn-proxy-relaunch">保存并重启生效</button>
           </div>
           <div class="status-note" id="proxy-note">未测试</div>
-          <details style="margin-top:4px;">
-            <summary style="cursor:pointer;font-size:11.5px;font-weight:500;color:var(--muted-fg);user-select:none;">高级选项</summary>
+          <details class="remote-adv-details">
+            <summary>高级选项</summary>
             <div class="field-stack" style="margin-top:6px;">
               <div class="field-label">绕过列表（始终保留 localhost,127.0.0.1,::1）</div>
-              <input type="text" id="inp-proxy-bypass" placeholder="localhost,127.0.0.1,::1" />
+              <input type="text" id="inp-proxy-bypass" placeholder="localhost,127.0.0.1,::1" aria-label="代理绕过列表" />
               <div class="row" style="border-top:none;padding:6px 0 0;">
                 <div class="row-label">
                   <div class="row-name">强制 HTTP/1.1（默认开启）</div>
                   <div class="row-desc">为 Go 后端注入 GODEBUG=http2client=0，避免混合代理端口断连</div>
                 </div>
-                <label class="switch"><input type="checkbox" id="sw-proxy-h1" /><span class="switch-track"></span></label>
+                <label class="switch is-sub-switch"><input type="checkbox" id="sw-proxy-h1" aria-label="强制 HTTP/1.1" /><span class="switch-track"></span></label>
               </div>
             </div>
           </details>
@@ -323,7 +320,7 @@
     </div>
   </div>
 
-  <div class="toast" id="toast"></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="/ui/mascot-core.js"></script>
   <script src="/ui/pet-eggs.js"></script>
@@ -479,7 +476,11 @@
     function activateTopTab(tabName) {
       if (activeTab === 'dashboard' && tabName !== 'dashboard') dashboardTab.onDeactivate();
       activeTab = tabName || 'control';
-      document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('is-active', b.getAttribute('data-tab') === activeTab));
+      document.querySelectorAll('.tab-btn').forEach((b) => {
+        const isActive = b.getAttribute('data-tab') === activeTab;
+        b.classList.toggle('is-active', isActive);
+        b.setAttribute('aria-selected', String(isActive));
+      });
       document.querySelectorAll('.tab-pane').forEach((p) => p.classList.toggle('is-active', p.id === `pane-${activeTab}`));
       if (activeTab === 'dashboard') dashboardTab.onActivate();
       if (activeTab === 'remote') remoteTab.onActivate();

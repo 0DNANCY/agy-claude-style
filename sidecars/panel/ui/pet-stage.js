@@ -52,28 +52,28 @@
 
     container.innerHTML = `
       <div class="pet-stage-main">
-        <div class="pet-stage-crab-wrap" id="pet-stage-wrap" title="点戳 / 顺毛 / 拖拽 / Konami秘籍">
+        <div class="pet-stage-crab-wrap" id="pet-stage-wrap" role="img" aria-label="Clawd co-pilot" title="点戳 / 顺毛 / 拖拽 / Konami秘籍">
           <span class="pet-crab-acc" id="pet-crab-acc"></span>
           <span class="pet-crab-sprite" id="pet-crab-sprite"><span class="pet-crab-strip" id="pet-crab-strip"></span></span>
           <span class="pet-crab-particles" id="pet-crab-particles"></span>
         </div>
         <div class="pet-stage-info">
           <div class="pet-stage-top">
-            <span class="pet-bubble" id="pet-bubble">🦀 Clawd 副驾待命中</span>
+            <span class="pet-bubble" id="pet-bubble">Clawd 副驾待命中</span>
             <span class="pet-affinity" id="pet-affinity" title="互动默契度">♥ 0</span>
           </div>
           <div class="pet-vitals" id="pet-vitals">
             <span class="vital-pill is-idle" id="vital-cache">缓存 待机</span>
-            <span class="vital-pill" id="vital-guard">🛡️ 0 · 📸 0</span>
+            <span class="vital-pill" id="vital-guard">护栏 0 · 快照 0</span>
           </div>
         </div>
         <div class="pet-actions" id="pet-actions">
-          <button type="button" class="pet-mini-btn" data-snack="espresso" title="投喂冰美式 (1.25x 活力)">☕</button>
-          <button type="button" class="pet-mini-btn" data-snack="cookie" title="投喂缓存小饼干">🍪</button>
-          <button type="button" class="pet-mini-btn" data-snack="fish" title="投喂小鱼干">🐟</button>
-          <button type="button" class="pet-mini-btn" data-toggle="duck" id="pet-btn-duck" title="小黄鸭调试模式">🦆</button>
-          <button type="button" class="pet-mini-btn" data-toggle="music" id="pet-btn-music" title="切换 Lo-Fi 听歌">🎵</button>
-          <button type="button" class="pet-mini-btn" data-toggle="game" id="pet-btn-game" title="48px 抓 Bug 解压小游戏">🕹️</button>
+          <button type="button" class="pet-mini-btn" data-snack="espresso" title="投喂冰美式 (1.25x 活力)" aria-label="投喂冰美式">☕</button>
+          <button type="button" class="pet-mini-btn" data-snack="cookie" title="投喂缓存小饼干" aria-label="投喂缓存小饼干">🍪</button>
+          <button type="button" class="pet-mini-btn" data-snack="fish" title="投喂小鱼干" aria-label="投喂小鱼干">🐟</button>
+          <button type="button" class="pet-mini-btn" data-toggle="duck" id="pet-btn-duck" title="小黄鸭调试模式" aria-label="小黄鸭调试模式" aria-pressed="false">🦆</button>
+          <button type="button" class="pet-mini-btn" data-toggle="music" id="pet-btn-music" title="切换 Lo-Fi 听歌" aria-label="切换 Lo-Fi 听歌" aria-pressed="false">🎵</button>
+          <button type="button" class="pet-mini-btn" data-toggle="game" id="pet-btn-game" title="48px 抓 Bug 解压小游戏" aria-label="抓 Bug 解压小游戏" aria-pressed="false">🕹️</button>
         </div>
       </div>
       <div class="pet-game-bar" id="pet-game-bar" hidden>
@@ -410,6 +410,7 @@
       if (toggle === 'duck') {
         duckMode = !duckMode;
         duckBtn?.classList.toggle('is-active', duckMode);
+        duckBtn?.setAttribute('aria-pressed', String(duckMode));
         if (duckMode) {
           maybeUnlock('duck-buddy');
           showBubble(petEggs.getQuote('rubberDuck', quoteOpts()));
@@ -420,6 +421,7 @@
       } else if (toggle === 'music') {
         musicMode = !musicMode;
         musicBtn?.classList.toggle('is-active', musicMode);
+        musicBtn?.setAttribute('aria-pressed', String(musicMode));
         if (musicMode) mascotCore.wakeFromSleep(stage, now);
         stepStage();
       } else if (toggle === 'game') {
@@ -446,6 +448,7 @@
       gameActive = Boolean(open);
       if (gameBar) gameBar.hidden = !gameActive;
       gameBtn?.classList.toggle('is-active', gameActive);
+      gameBtn?.setAttribute('aria-pressed', String(gameActive));
       if (!gameActive) {
         if (gameRaf) cancelAnimationFrame(gameRaf);
         gameRaf = null;
