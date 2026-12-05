@@ -143,7 +143,7 @@ body {
   padding: 9px 11px 16px;
   background: var(--bg);
   color: var(--fg);
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", Roboto, sans-serif;
+  font-family: var(--ag-panel-font-family, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", Roboto, sans-serif);
   font-size: 13px;
   line-height: 1.42;
   -webkit-font-smoothing: antialiased;
@@ -1093,6 +1093,164 @@ select:focus, input[type="text"]:focus { border-color: var(--brand-accent); }
 .wp-item-sub { font-size: 10.5px; color: var(--muted-fg); font-variant-numeric: tabular-nums; }
 .wp-item-del {
   min-height: 24px; padding: 2px 7px; font-size: 11px; border-radius: 6px;
+}
+
+/* Typography Studio Card */
+.font-preview-box {
+  padding: 9px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-col);
+  background: var(--card-bg);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.font-preview-sample {
+  font-size: 14px;
+  line-height: 1.38;
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.font-preview-contrast {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.font-preview-tag {
+  font-size: 11px;
+  color: var(--muted-fg);
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--control-bg);
+  border: 1px solid var(--divider-col);
+  font-variant-numeric: tabular-nums;
+}
+.font-preview-tag.is-strong {
+  color: var(--fg);
+}
+.font-preview-active-badge {
+  margin-left: auto;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--brand-accent-text);
+  background: var(--brand-accent-soft);
+  padding: 1px 7px;
+  border-radius: 999px;
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.font-block-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted-fg);
+  margin-top: 2px;
+}
+.font-weight-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+.font-weight-btn {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 4px 6px;
+  border-radius: 7px;
+  border: 1px solid var(--border-col);
+  background: var(--card-bg);
+  color: var(--fg);
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
+}
+.font-weight-btn:hover:not(.is-active) {
+  background: var(--control-hover);
+}
+.font-weight-btn.is-active {
+  border-color: var(--brand-accent);
+  background: var(--brand-accent-soft);
+  box-shadow: 0 0 0 1px var(--brand-accent);
+}
+.font-weight-btn .fw-num {
+  font-size: 9.5px;
+  color: var(--muted-fg);
+  font-variant-numeric: tabular-nums;
+}
+.font-presets-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.font-preset-btn {
+  padding: 3px 9px;
+  min-height: 26px;
+  font-size: 11px;
+}
+.font-custom-row {
+  margin-top: 2px;
+}
+.font-library-details {
+  border-top: 1px solid var(--divider-col);
+  padding-top: 7px;
+}
+.font-library-details > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--fg);
+  list-style: none;
+  user-select: none;
+}
+.font-library-details > summary::-webkit-details-marker {
+  display: none;
+}
+.font-library-details > summary::before {
+  content: '▸';
+  display: inline-block;
+  margin-right: 5px;
+  font-size: 10px;
+  color: var(--muted-fg);
+  transition: transform 140ms ease;
+}
+.font-library-details[open] > summary::before {
+  transform: rotate(90deg);
+}
+.font-library-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+.font-dropzone {
+  padding: 10px 10px;
+}
+.font-item-glyph {
+  width: 30px;
+  height: 26px;
+  border-radius: 6px;
+  border: 1px solid var(--border-col);
+  background: var(--control-bg);
+  color: var(--fg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+.font-item.is-active .font-item-glyph {
+  border-color: var(--brand-accent);
+  color: var(--brand-accent-text);
+  background: var(--brand-accent-soft);
 }
 
 .banner.is-update {

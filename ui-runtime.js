@@ -241,7 +241,12 @@
   }
 
   function removeAttrIfPresent(el, name) {
-    if (el.hasAttribute(name)) el.removeAttribute(name);
+    if (!el || typeof el.removeAttribute !== 'function') return;
+    if (typeof el.hasAttribute === 'function') {
+      if (el.hasAttribute(name)) el.removeAttribute(name);
+    } else if (typeof el.getAttribute !== 'function' || el.getAttribute(name) !== null) {
+      el.removeAttribute(name);
+    }
   }
 
   function applyRootAttrs() {
@@ -249,8 +254,20 @@
     if (!html) return;
     const allowedPalettes = themeEngine?.ALL_PALETTE_IDS || ['obsidian', 'claude', 'nord', 'catppuccin', 'rosepine', 'tokyo', 'dracula', 'emerald', 'custom', 'host'];
     const palette = allowedPalettes.includes(cfg.palette) ? cfg.palette : 'obsidian';
+    const uiTheme = cfg.uiTheme === 'apple' ? 'apple' : 'classic';
+    const allowedAppleAccents = themeEngine?.APPLE_ACCENT_IDS || ['blue', 'purple', 'pink', 'orange', 'green', 'graphite'];
+    const appleAccent = allowedAppleAccents.includes(cfg.appleAccent) ? cfg.appleAccent : 'blue';
     const lang = getLang();
+    const prevUiTheme = html.getAttribute('data-ag-cs-ui');
     setAttrIfChanged(html, 'data-ag-cs-style', '1');
+    setAttrIfChanged(html, 'data-ag-cs-ui', uiTheme);
+    setAttrIfChanged(html, 'data-ag-cs-apple-accent', appleAccent);
+    removeAttrIfPresent(html, 'data-ag-cs-fluid');
+    removeAttrIfPresent(html, 'data-ag-cs-radius');
+    if (prevUiTheme && prevUiTheme !== uiTheme && typeof setTimeout === 'function') {
+      setAttrIfChanged(html, 'data-ag-apple-transition', '1');
+      setTimeout(() => removeAttrIfPresent(html, 'data-ag-apple-transition'), 320);
+    }
     setAttrIfChanged(html, 'data-ag-cs-palette', palette);
     setAttrIfChanged(html, 'data-ag-cs-home', cfg.homeLayout === 'classic' ? 'classic' : cfg.homeLayout === 'off' ? 'off' : 'studio');
     setAttrIfChanged(html, 'data-ag-cs-composer', cfg.composerRestyle === false ? 'off' : 'on');
@@ -295,10 +312,15 @@
       : hostDark;
     setAttrIfChanged(html, 'data-ag-cs-theme', dark ? 'dark' : 'light');
     if (themeEngine && typeof themeEngine.syncThemeStyle === 'function') {
-      themeEngine.syncThemeStyle(document, { ...cfg, palette }, hostDark);
+      themeEngine.syncThemeStyle(document, { ...cfg, uiTheme, appleAccent, palette }, hostDark);
+    }
+    const fontStyleEl = typeof document.getElementById === 'function' ? document.getElementById('ag-claude-style-font-vars') : null;
+    const headParent = document.head || document.documentElement;
+    if (fontStyleEl && headParent && headParent.lastElementChild !== fontStyleEl) {
+      headParent.appendChild(fontStyleEl);
     }
     const customSig = palette === 'custom' && cfg.customTheme ? JSON.stringify(cfg.customTheme) : '';
-    const themeKey = `${palette}|${dark ? 'd' : 'l'}|${customSig}`;
+    const themeKey = `${uiTheme}|${appleAccent}|${palette}|${dark ? 'd' : 'l'}|${customSig}`;
     if (themeKey !== lastThemeKey) {
       lastThemeKey = themeKey;
       if (rippleMount && typeof rippleMount.refreshTheme === 'function') {
@@ -5591,6 +5613,31 @@
     ).map((o) => [o.id, o.label]);
 
     const rowDefs = {
+      uiTheme: {
+        key: 'uiTheme',
+        title: ui.setUiThemeTitle || 'Interface Theme',
+        desc: ui.setUiThemeDesc || 'Switch between Classic Studio and the full Apple Design theme (native materials, optical typography, and fluid spring physics).',
+        opts: [
+          ['classic', ui.optThemeClassic || 'Classic Studio'],
+          ['apple', ui.optThemeApple || 'Apple Design'],
+        ],
+      },
+      appleAccent: {
+        key: 'appleAccent',
+        subRow: true,
+        condKey: 'uiTheme',
+        condVal: 'apple',
+        title: ui.setAppleAccentTitle || 'Apple System Accent',
+        desc: ui.setAppleAccentDesc || 'Choose a macOS-inspired accent tint for the Apple Design theme.',
+        opts: [
+          ['blue', ui.optAccentBlue || 'Blue'],
+          ['purple', ui.optAccentPurple || 'Purple'],
+          ['pink', ui.optAccentPink || 'Pink'],
+          ['orange', ui.optAccentOrange || 'Orange'],
+          ['green', ui.optAccentGreen || 'Green'],
+          ['graphite', ui.optAccentGraphite || 'Graphite'],
+        ],
+      },
       language: {
         key: 'language',
         title: ui.setLanguageTitle || 'Interface Language',
@@ -5609,6 +5656,8 @@
       },
       palette: {
         key: 'palette',
+        condKey: 'uiTheme',
+        condNotVal: 'apple',
         title: ui.setPaletteTitle || 'Color Palette',
         desc: ui.setPaletteDesc || 'Pick a built-in theme preset, customize your own palette in the Control Room, or follow host.',
         jumpAction: { label: ui.btnJumpThemeStudio || '🎨 Custom Colors →', target: 'control', section: 'theme' },
@@ -5623,6 +5672,34 @@
           ['emerald', 'Emerald'],
           ['custom', ui.optCustom || 'Custom'],
           ['host', ui.optHost || 'Host'],
+        ],
+      },
+      fontPreset: {
+        key: 'fontPreset',
+        title: ui.setFontPresetTitle || 'Interface Font',
+        desc: ui.setFontPresetDesc || 'Switch curated system font presets or import custom .ttf/.otf/.woff2 fonts in the Control Room.',
+        jumpAction: { label: ui.btnJumpFontStudio || '🔤 Manage Fonts →', target: 'control', section: 'font' },
+        opts: [
+          ['default', ui.optFontDefault || 'Default'],
+          ['system', ui.optFontSystem || 'System'],
+          ['pingfang', ui.optFontPingfang || 'PingFang'],
+          ['noto-sans', ui.optFontNoto || 'Noto Sans'],
+          ['lxgw', ui.optFontLxgw || 'LXGW'],
+          ['harmony', ui.optFontHarmony || 'HarmonyOS'],
+          ['serif', ui.optFontSerif || 'Serif'],
+        ],
+      },
+      fontWeight: {
+        key: 'fontWeight',
+        title: ui.setFontWeightTitle || 'Font Weight',
+        desc: ui.setFontWeightDesc || 'Adjust global text thickness from Thin to Bold while preserving heading and strong emphasis hierarchy.',
+        opts: [
+          ['thin', ui.optFwThin || 'Thin'],
+          ['light', ui.optFwLight || 'Light'],
+          ['normal', ui.optFwNormal || 'Regular'],
+          ['medium', ui.optFwMedium || 'Medium'],
+          ['semibold', ui.optFwSemibold || 'Semibold'],
+          ['bold', ui.optFwBold || 'Bold'],
         ],
       },
       wpMode: {
@@ -6053,7 +6130,7 @@
       {
         id: 'appearance',
         title: ui.grpAppearance || 'Appearance & Layout',
-        keys: ['language', 'homeLayout', 'palette', 'glassEffect', 'wpMode', 'wpRippleOpacity', 'logoInk', 'sidebarRestyle', 'sidebarCompact', 'sidebarFoldEmpty', 'composerRestyle', 'compactChatLayout'],
+        keys: ['uiTheme', 'appleAccent', 'language', 'homeLayout', 'palette', 'fontPreset', 'fontWeight', 'glassEffect', 'wpMode', 'wpRippleOpacity', 'logoInk', 'sidebarRestyle', 'sidebarCompact', 'sidebarFoldEmpty', 'composerRestyle', 'compactChatLayout'],
       },
       {
         id: 'interaction',
@@ -6494,7 +6571,7 @@
   // Self-contained features live in ui-<feature>.js and register on
   // globalThis.__agCsFeatures.<name> = { create(ctx) }. Each instance may expose
   // sync(), onClick(ev), onKeyDown(ev) -> boolean (consumed), onEscape(ev, info), destroy().
-  const FEATURE_ORDER = ['wallpaper', 'rewind', 'branchEdit', 'fileMenu', 'taskProgress', 'extensionsDock', 'hideOnClose', 'unreadTitle', 'stageCollapse', 'sidebarPolish'];
+  const FEATURE_ORDER = ['appleFluid', 'wallpaper', 'fontEngine', 'rewind', 'branchEdit', 'fileMenu', 'taskProgress', 'extensionsDock', 'hideOnClose', 'unreadTitle', 'stageCollapse', 'sidebarPolish'];
   const featureCtx = {
     getCfg: () => cfg,
     getUi: () => uiText(getLang()),
@@ -6539,7 +6616,7 @@
       el.closest(
         '.ag-cs-home-panel-seat, .ag-cs-ripple-host, .ag-cs-crab, .ag-cs-inline-stats, .ag-cs-quota-ring, .ag-cs-context-ring, .ag-cs-ctx-popover, .ag-cs-effort-popover, .ag-cs-perf-backdrop, .ag-cs-smooth-caret, .ag-cs-turn-bar, .ag-cs-hud-top-bar, .ag-cs-hud-bottom-bar, .ag-cs-hud-footer-chip, #' +
           SETTINGS_SEC_ID +
-          ', #ag-claude-style-css, #ag-claude-style-theme-vars, .ag-cs-wallpaper-host' +
+          ', #ag-claude-style-css, #ag-claude-style-theme-vars, #ag-claude-style-font-vars, .ag-cs-wallpaper-host' +
           (FEATURE_OWN_SELECTORS.length ? ', ' + FEATURE_OWN_SELECTORS.join(', ') : '')
       )
     );
@@ -7420,6 +7497,11 @@
       forEachFeature('onWallpaperMeta', meta || null);
       scheduleSync();
     },
+    setFontMeta(meta) {
+      globalThis.__agCsFontMeta = meta || null;
+      forEachFeature('onFontMeta', meta || null);
+      scheduleSync();
+    },
     getState() {
       return {
         cfg: { ...cfg },
@@ -7467,13 +7549,21 @@
       });
       document
         .querySelectorAll(
-          '.ag-cs-wallpaper-host, #ag-claude-style-theme-vars, .ag-cs-inline-stats, .ag-cs-quota-ring, .ag-cs-context-ring, .ag-cs-hud-top-bar, .ag-cs-hud-bottom-bar, .ag-cs-hud-rim-progress, .ag-cs-hud-footer-chip, .ag-cs-perf-backdrop, .ag-cs-rewind-bar, .ag-cs-rewind-notice, .ag-cs-rewind-backdrop, .ag-cs-branch-btn, .ag-cs-edit-btn, .ag-cs-inline-edit, .ag-cs-file-menu, .ag-cs-file-submenu, .ag-cs-progress-card, .ag-cs-action-toast, .ag-cs-stage-bar, .ag-cs-stage-badge, .ag-cs-stage-meta-inline, .ag-cs-ext-header-bar, .ag-cs-ext-sidebar-sec, .ag-cs-ext-popover, .ag-cs-ext-tooltip, #' + SETTINGS_SEC_ID
+          '.ag-cs-wallpaper-host, #ag-claude-style-theme-vars, #ag-claude-style-font-vars, .ag-cs-inline-stats, .ag-cs-quota-ring, .ag-cs-context-ring, .ag-cs-hud-top-bar, .ag-cs-hud-bottom-bar, .ag-cs-hud-rim-progress, .ag-cs-hud-footer-chip, .ag-cs-perf-backdrop, .ag-cs-rewind-bar, .ag-cs-rewind-notice, .ag-cs-rewind-backdrop, .ag-cs-branch-btn, .ag-cs-edit-btn, .ag-cs-inline-edit, .ag-cs-file-menu, .ag-cs-file-submenu, .ag-cs-progress-card, .ag-cs-action-toast, .ag-cs-stage-bar, .ag-cs-stage-badge, .ag-cs-stage-meta-inline, .ag-cs-ext-header-bar, .ag-cs-ext-sidebar-sec, .ag-cs-ext-popover, .ag-cs-ext-tooltip, #' + SETTINGS_SEC_ID
         )
         .forEach((el) => el.remove());
       const html = document.documentElement;
       if (html) {
         for (const attr of [
           'data-ag-cs-style',
+          'data-ag-cs-ui',
+          'data-ag-cs-apple-accent',
+          'data-ag-apple-scrolled',
+          'data-ag-apple-transition',
+          'data-ag-cs-fluid',
+          'data-ag-cs-radius',
+          'data-ag-cs-font',
+          'data-ag-cs-fw',
           'data-ag-cs-palette',
           'data-ag-cs-theme',
           'data-ag-cs-glass',

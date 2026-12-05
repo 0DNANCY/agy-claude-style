@@ -6,6 +6,7 @@
   <title>Claude Style</title>
   <script src="/preload.js"></script>
   <link rel="stylesheet" href="/ui/panel.css" />
+  <link rel="stylesheet" href="/ui/apple-theme.css" />
 </head>
 <body>
   <div class="tab-bar" role="tablist" aria-label="Primary sections">
@@ -322,6 +323,8 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+  <script src="/ui/apple-fluid.js"></script>
+  <script src="/ui/font-engine.js"></script>
   <script src="/ui/mascot-core.js"></script>
   <script src="/ui/pet-eggs.js"></script>
   <script src="/ui/crab-assets.js"></script>
@@ -356,6 +359,75 @@
       if (lum !== null) document.documentElement.setAttribute('data-theme', lum > 0.55 ? 'light' : 'dark');
     }
 
+    const APPLE_ACCENTS = new Set(['blue', 'purple', 'pink', 'orange', 'green', 'graphite']);
+    let activePanelFontMeta = null;
+    const loadedPanelFonts = new Map();
+
+    async function loadPanelFontBytes(fileName) {
+      const chunks = [];
+      let offset = 0;
+      while (true) {
+        const res = await apiFetch('/api/font/read-chunk', {
+          method: 'POST',
+          body: JSON.stringify({ file: fileName, offset, length: 524288 }),
+        });
+        if (!res.ok) return null;
+        const data = await res.json().catch(() => null);
+        if (!data || !data.ok) return null;
+        if (data.base64) {
+          const bin = atob(data.base64);
+          const arr = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+          chunks.push(arr);
+        }
+        if (data.eof) break;
+        offset = Number(data.nextOffset) || offset + 524288;
+      }
+      if (!chunks.length) return null;
+      let total = 0;
+      for (const c of chunks) total += c.byteLength;
+      const merged = new Uint8Array(total);
+      let pos = 0;
+      for (const c of chunks) { merged.set(c, pos); pos += c.byteLength; }
+      return merged;
+    }
+
+    async function ensurePanelFontLoaded(meta) {
+      const fe = window.__agCsFontEngine;
+      if (!fe || !meta || !meta.family || !meta.file) return null;
+      const key = `${meta.file}|${meta.mtimeMs || 0}|${meta.httpUrl || ''}`;
+      if (loadedPanelFonts.get(meta.family) === key) return meta;
+      loadedPanelFonts.set(meta.family, key);
+      const face = await fe.loadFontFaceWithFallback(document, meta, {
+        loadBytesFallback: () => loadPanelFontBytes(meta.file),
+      });
+      if (!face) loadedPanelFonts.delete(meta.family);
+      return meta;
+    }
+
+    function syncPanelTypography(cfg, fontMeta) {
+      const fe = window.__agCsFontEngine;
+      if (!fe) return;
+      if (fontMeta !== undefined) activePanelFontMeta = fontMeta || null;
+      const meta = activePanelFontMeta && cfg?.fontPreset === 'imported' && activePanelFontMeta.file === cfg?.fontFile
+        ? activePanelFontMeta
+        : null;
+      if (meta) {
+        void ensurePanelFontLoaded(meta);
+      }
+      const css = fe.buildFontCss(cfg || {}, meta, { scope: 'panel' });
+      fe.syncFontStyleEl(document, css, fe.PANEL_FONT_STYLE_ID);
+    }
+
+    function syncPanelUiStyle(cfg, fontMeta) {
+      const isApple = Boolean(cfg && cfg.uiTheme === 'apple');
+      const accent = cfg && APPLE_ACCENTS.has(cfg.appleAccent) ? cfg.appleAccent : 'blue';
+      document.documentElement.setAttribute('data-apple-accent', accent);
+      document.documentElement.setAttribute('data-ui-theme', isApple ? 'apple' : 'classic');
+      window.AGYAppleFluid?.syncUiTheme?.(isApple);
+      syncPanelTypography(cfg, fontMeta);
+    }
+
     function showToast(msg) {
       const el = document.getElementById('toast');
       el.textContent = msg;
@@ -382,6 +454,9 @@
       getConfig: () => currentConfig,
       getLastStatus: () => lastStatus,
       getActiveTab: () => activeTab,
+      getActiveFontMeta: () => activePanelFontMeta,
+      ensurePanelFontLoaded,
+      syncPanelTypography,
       async saveUpdates(updates) {
         try {
           const res = await apiFetch('/api/config', { method: 'POST', body: JSON.stringify({ updates }) });
@@ -392,11 +467,13 @@
             currentConfig = data.config;
             lastRenderedConfigJson = JSON.stringify(currentConfig);
           }
+          syncPanelUiStyle(currentConfig, data.activeFontMeta);
           controlTab.renderStaticChrome();
           controlTab.renderForm(currentConfig);
           dashboardTab.syncLocale();
           remoteTab.syncForm(currentConfig, { force: true });
           petStage?.syncConfig(currentConfig);
+          window.AGYAppleFluid?.refreshIndicators?.();
           const t = controlTab.getT();
           showToast(data.ok ? t.savedConfigToast : t.saveRejectToast((data.rejected || [data.error || res.status]).join(',')));
           return Boolean(data.ok);
@@ -418,6 +495,7 @@
           const st = await res.json();
           lastStatus = st;
           currentConfig = st.config || currentConfig;
+          syncPanelUiStyle(currentConfig, st.activeFontMeta);
           controlTab.renderStaticChrome();
           const nextCfgJson = JSON.stringify(currentConfig);
           const secEl = document.getElementById('sections');
@@ -484,6 +562,7 @@
       document.querySelectorAll('.tab-pane').forEach((p) => p.classList.toggle('is-active', p.id === `pane-${activeTab}`));
       if (activeTab === 'dashboard') dashboardTab.onActivate();
       if (activeTab === 'remote') remoteTab.onActivate();
+      window.AGYAppleFluid?.refreshIndicators?.();
     }
 
     function navigateToTarget(nav) {

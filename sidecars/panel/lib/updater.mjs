@@ -50,7 +50,7 @@ const ALLOWED_REMOTE_HOSTS = new Set([
   'cdn.jsdelivr.net',
 ]);
 
-const SKIP_TOP_DIRS = new Set(['.git', 'dist', 'node_modules', 'installer', 'test', 'wallpapers']);
+const SKIP_TOP_DIRS = new Set(['.git', 'dist', 'node_modules', 'installer', 'test', 'wallpapers', 'fonts']);
 const SKIP_BASE_NAMES = new Set(['.DS_Store', 'Thumbs.db', 'desktop.ini', '.watch.pid', 'watch.log', 'config.json']);
 
 const CRC_TABLE = (() => {
@@ -1053,18 +1053,46 @@ export function replacePluginDirectory(installDir, files, { renamePath = renameS
           .filter((entry) => entry.isFile())
           .map((entry) => resolve(entry.parentPath || entry.path, entry.name).slice(root.length + 1).split(sep).join('/'))
       : [];
-    const prunedCount = previousFiles.filter((name) =>
+    const staleFiles = previousFiles.filter((name) =>
       name !== 'config.json' && !name.startsWith('wallpapers/') && !relativeNames.has(name.toLowerCase())
-    ).length;
-    if (existsSync(root)) renamePath(root, backup);
-    try {
-      renamePath(stage, root);
-    } catch (err) {
-      if (existsSync(backup)) renamePath(backup, root);
-      throw err;
+    );
+    const prunedCount = staleFiles.length;
+    let usedInPlaceFallback = false;
+    if (existsSync(root)) {
+      try {
+        renamePath(root, backup);
+      } catch (err) {
+        if (process.platform === 'win32' && (err?.code === 'EPERM' || err?.code === 'EBUSY' || err?.code === 'EACCES')) {
+          // On Windows, a running sidecar/MCP host may hold the plugin directory as its CWD,
+          // blocking directory rename even though individual script/asset files are writable.
+          for (const file of files) {
+            const dest = resolve(root, file.name);
+            if (!dest.startsWith(root + sep)) throw new Error('Unsafe plugin payload path');
+            mkdirSync(dirname(dest), { recursive: true });
+            writeFileSync(dest, file.data);
+          }
+          for (const stale of staleFiles) {
+            const staleAbs = resolve(root, stale);
+            if (staleAbs.startsWith(root + sep) && existsSync(staleAbs)) {
+              try { unlinkSync(staleAbs); } catch {}
+            }
+          }
+          usedInPlaceFallback = true;
+        } else {
+          throw err;
+        }
+      }
     }
-    if (existsSync(backup)) {
-      try { rmSync(backup, { recursive: true }); } catch {}
+    if (!usedInPlaceFallback) {
+      try {
+        renamePath(stage, root);
+      } catch (err) {
+        if (existsSync(backup)) renamePath(backup, root);
+        throw err;
+      }
+      if (existsSync(backup)) {
+        try { rmSync(backup, { recursive: true }); } catch {}
+      }
     }
     return { prunedCount };
   } finally {

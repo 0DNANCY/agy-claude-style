@@ -2,6 +2,43 @@
 
 All notable changes to **AGY Claude Style (`agy-claude-style`)** are documented in this file.
 
+## [v5.0.0] - 2026-12-05
+
+`v5.0.0` 为重大视觉与排印体系升级版本：推出 **全新 Apple Design 完整主题与 WWDC 流体弹簧交互引擎**、**全局字体与 6 档层级字重工作坊（支持本地 `.ttf`/`.otf`/`.woff2`/`.woff` 自定义字体导入与回环/CDP 双通道加载）**，并完成 **控制室 / 用量看板 / 代理与远程 / Clawd 副驾舞台的 Apple HIG 精细打磨与安全隔离加固**。
+
+###  Apple Design 完整主题与流体弹簧交互引擎
+- **双设计语言一键切换（`uiTheme`：`classic` / `apple`）**：
+  - 在控制室与原生 **「设置 → 外观」** 顶部新增可视化 **「界面主题」** 卡片选择器，支持在 **Classic Studio** 经典工作台与完整 **Apple Design** 之间零重启切换，切入 Apple Design 时安全保留原有经典色板并在切回时无损恢复。
+  - 提供 **6 款 macOS 原生系统强调色（`appleAccent`）**：系统蓝（`blue`）、优雅紫（`purple`）、活力粉（`pink`）、暖日橙（`orange`）、清新绿（`green`）与石墨灰（`graphite`），自动适配宿主深浅色模式（`features/theme-engine.js`、`sidecars/panel/ui/apple-theme.css`）。
+- **macOS/iOS 分层毛玻璃材质与光学排印（`style.css`、`sidecars/panel/ui/apple-theme.css`）**：
+  - 构建从结构侧栏（`--ag-apple-sidebar-mat`）、常规卡片（`--ag-apple-surface-mat`）到浮动弹层（`--ag-apple-popover-mat`）的透明层级、`backdrop-filter` 磨砂与边缘高光，以及滚动深度阴影（`data-ag-apple-scrolled`）、悬浮液态玻璃输入胶囊与系统强调色消息气泡。
+  - 全面兼容 `prefers-reduced-motion`、`prefers-reduced-transparency` 与高对比度辅助功能，补充按钮与导航标签的 ARIA 状态及键盘交互支持。
+- **WWDC 流体物理与手势引擎（`features/apple-fluid.js`、`sidecars/panel/ui/apple-fluid.js`）**：
+  - 实现 1D 阻尼弹簧求解器（`Spring1D`，支持 `dampingRatio` + `response` 与速度保持的**可打断重定向**）、指数衰减动量投影（`projectMomentum`）与渐进式橡皮筋边界阻尼（`rubberband`）。
+  - 为主窗口与控制室标签栏/分段控件提供可拖拽弹簧滑块拇指、10px 拖拽取消滞后阈值的即时按压压缩反馈，以及基于原点锚定的毛玻璃浮层显隐动画。
+
+### 🔤 全局字体与字重工作坊（Typography Studio）
+- **跨主窗口 / Sidecar Iframe / 控制室全局字体引擎（`features/font-engine.js`）**：
+  - **7 套跨平台字体预设 + 自定义本机字体 + 本地字体导入（`fontPreset`）**：支持跟随默认（`default`）、系统无衬线（`system`）、苹方 / SF Pro（`pingfang`）、思源黑体（`noto-sans`）、霞鹜文楷（`lxgw`）、鸿蒙黑体（`harmony`）、优雅衬线（`serif`）、本机字体族名（`custom-name`，带注入字符清洗）以及本地导入字体（`imported`）。
+  - **6 档层级字重调节（`fontWeight`）**：支持极细（`thin` 200）、细体（`light` 300）、常规（`normal` 400）、中等（`medium` 500）、半粗（`semibold` 600）至粗体（`bold` 700），自动映射正文/中等/半粗/加粗四级字重阶梯与可变字体 `font-variation-settings: "wght"`，在细字重下自动开启抗锯齿平滑，且严格保护代码/等宽/图标字体不被覆盖。
+- **本地自定义字体服务与持久化管理（`font-server.js`、`sidecars/panel/lib/font-store.mjs`）**：
+  - 支持在控制室点击、拖拽（512KB 分片上传，单文件上限 32MB）或粘贴本机路径导入 `.ttf` / `.otf` / `.woff2` / `.woff` 字体，执行扩展名 + 文件头 Magic Bytes 双重校验，并在纯 Node 中解析 SFNT/WOFF2 字体名称、字重及可变字体（`fvar`）元数据。
+  - 前端通过 `FontFace` API 配合回环 HTTP 与 CDP 分片回退双通道加载（免疫 `font-src` CSP 限制），字体文件持久化于独立 `fonts/` 目录；更新器（`sidecars/panel/lib/updater.mjs`）及一键安装脚本（`install.ps1`、`install.sh`）同步保留 `fonts/` 目录不被升级覆盖。
+
+### 🎛 控制室、看板、Clawd 舞台打磨与安全稳定性增强
+- **控制室与各页签 Apple HIG 精简优化（`sidecars/panel/`）**：
+  - 统一精简控制室、用量看板与代理/远程页签标题与分类胶囊，移除冗余装饰性 Emoji，补充完整的无障碍标签（`aria-label`、`aria-pressed`、`aria-selected`）与键盘可访问性；修复 Clawd 副驾舞台（`sidecars/panel/ui/pet-stage.js`、`sidecars/panel/ui/panel.css`）的像素精灵图渲染定位、遮罩对齐与倒立变换。
+- **宿主机配置隔离与 Windows 原地升级兜底**：
+  - `cdp.js` 的 `sanitizeConfigForPage` 彻底剥离 `sshRemoteStats`、`sshHost`、`proxyEnabled`、`proxyUrl`、`proxyBypass`、`proxyForceHttp1`、`proxyColdStartAlert` 与 `fontFile` 等宿主机敏感或私有配置，防止暴露给页面上下文。
+  - `sidecars/panel/lib/updater.mjs` 在 Windows 下因运行中 Sidecar/MCP 进程占用插件目录句柄导致目录重命名报错（`EPERM`/`EBUSY`/`EACCES`）时，自动启用安全原地写入与过时文件清理回退。
+
+### 🧪 自动化测试扩充
+- 新增 `test/apple-design.test.mjs` 与 `test/font-studio.test.mjs`，覆盖 Apple 主题材质令牌与 6 档强调色、弹簧/动量/橡皮筋物理原语、字体配置校验、SFNT/WOFF2 元数据解析、字体资产服务与分片上传及无痕卸载清理；同步更新 `test/cdp-watcher.test.mjs`（全量 180 项测试，Windows 下 178 项通过、2 项 POSIX 测试按平台跳过）。
+
+**Full Changelog**: https://github.com/0DNANCY/agy-claude-style/compare/v4.2.2...v5.0.0
+
+---
+
 ## [v4.2.2] - 2026-12-05
 
 ### 🐛 修复

@@ -299,7 +299,7 @@ copy_source_dir() {
   while IFS= read -r -d '' file; do
     local rel="${file#${src%/}/}"
     case "$rel" in
-      .git/*|dist/*|node_modules/*|installer/*|test/*|wallpapers/*|*/.DS_Store|.DS_Store|Thumbs.db|.watch.pid|watch.log|config.json)
+      .git/*|dist/*|node_modules/*|installer/*|test/*|wallpapers/*|fonts/*|*/.DS_Store|.DS_Store|Thumbs.db|.watch.pid|watch.log|config.json)
         continue
         ;;
     esac
@@ -439,7 +439,7 @@ install_verified_payload() (
   for file in mcp_config.json plugin/mcp-host.js cdp.js inject.js ui-runtime.js sidecars/panel/sidecar.json sidecars/panel/main.mjs; do
     [ -f "$stage/$file" ] || { echo "[!] Missing plugin file $file" >&2; return 1; }
   done
-  for file in config.json wallpapers; do
+  for file in config.json wallpapers fonts; do
     if [ -e "$target/$file" ] && [ ! -L "$target/$file" ] && [ ! -e "$stage/$file" ]; then
       cp -R "$target/$file" "$stage/$file"
     fi

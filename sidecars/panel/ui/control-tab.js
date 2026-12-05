@@ -59,13 +59,46 @@
       updateSuccessToast: (v) => `已安装 v${v}，重启 Antigravity 后加载`,
       updateUpToDateToast: (v) => `当前 v${v} 已是最新版本`,
       updateErrToast: (e) => `更新检查/升级失败: ${e}`,
-      themeStudioTitle: '主题调色工作坊',
+      uiThemeCardTitle: '界面主题',
+      uiThemeCardHint: '一键切换整套视觉材质、排印与交互语言',
+      uiThemeActiveBadge: '使用中',
+      uiThemeClassicName: 'Classic Studio',
+      uiThemeClassicDesc: 'Claude 工作台美学 · 支持 8 套色板与自定义调色',
+      uiThemeAppleName: 'Apple Design',
+      uiThemeAppleDesc: '原生深浅毛玻璃材质 · 光学排印 · 物理弹簧与手势',
+      appleAccentTitle: 'Apple 系统强调色',
+      appleClassicPausedHint: '当前由 Apple 原生深浅材质体系接管，你的经典色板已安全保留。',
+      appleBackToClassicBtn: '切回经典主题',
+      themeStudioTitle: '经典调色工作坊',
       themeStudioHint: '速选预设或切换至「自定义色板」精细调色',
       themeModeAuto: '跟随宿主明暗', themeModeDark: '强制暗色底色', themeModeLight: '强制亮色底色',
       themeCloneBtn: '从预设吸色', themeResetBtn: '重置色板',
       themeTokens: {
         accent: '主强调色', canvas: '主画布', sidebar: '侧边栏', composer: '输入框',
         bubble: '消息气泡', fg: '主文字', mutedFg: '次文字', border: '边框线',
+      },
+      fontStudioTitle: '字体与字重工作坊',
+      fontStudioHint: '全局生效 · 主窗口与控制室',
+      fontWeightTitle: '字重 / 粗细体',
+      fontPresetTitle: '字体来源与预设',
+      fontPreviewSample: 'Aa 字体粗细预览 · Typography 123',
+      fontPreviewRegular: (w) => `正文 ${w}`,
+      fontPreviewBold: (w) => `加粗 ${w}`,
+      fontCustomPlaceholder: '输入本机字体族名，如 LXGW WenKai 或 Microsoft YaHei UI…',
+      fontCustomApply: '应用',
+      fontCustomSavedToast: '已应用自定义本机字体',
+      fontLibraryTitle: '本地自定义字体库',
+      fontDropTitle: '点击选择或拖拽本地字体文件',
+      fontDropSub: '支持 TTF / OTF / WOFF2 / WOFF（最大 32MB）',
+      fontPathPlaceholder: '或粘贴本机字体绝对路径（如 C:\\Fonts\\xxx.ttf）…',
+      fontImportBtn: '导入路径',
+      fontEmpty: '尚未导入本地字体，拖拽文件或粘贴路径即可开始',
+      fontDelBtn: '删除',
+      fontImportedToast: '字体导入成功并已全局应用',
+      fontBadgeVariable: '可变字重',
+      fontBadgeStatic: (w) => `静态 ${w}`,
+      fontWeightShort: {
+        thin: '极细', light: '细体', normal: '常规', medium: '中等', semibold: '半粗', bold: '粗体',
       },
       wpStudioTitle: '动态壁纸媒体库',
       wpDropTitle: '点击选择或拖拽视频 / 图片到此处',
@@ -77,9 +110,13 @@
       wpUploading: (pct) => `正在导入壁纸 ${pct}%…`,
       wpImportedToast: '壁纸导入成功并已应用',
       labels: {
+        uiTheme: ['界面主题', '在 Classic Studio 经典工作台与完整 Apple Design（材质、排印与物理弹簧）之间切换'],
+        appleAccent: ['Apple 系统强调色', '为 Apple Design 主题选择 macOS 原生风格强调色'],
         language: ['界面语言', '切换 Antigravity 界面与插件面板语言（简繁粤英日）'],
         homeLayout: ['首页版面', '切换新对话首页布局（仪表盘、居中或原生关闭）'],
-        palette: ['配色方案', '选择内置精选主题、自定义色板或跟随宿主主题'],
+        palette: ['经典配色方案', 'Classic Studio 主题下选择内置精选色板、自定义色板或跟随宿主主题'],
+        fontPreset: ['全局字体预设', '选择内置跨平台字体、输入本机字体族名或应用本地导入的 TTF/OTF/WOFF2 字体'],
+        fontWeight: ['全局字体粗细', '在极细 (200) 至粗体 (700) 之间调节全局字重，自动保持正文与加粗层级'],
         glassEffect: ['全局毛玻璃材质', '为顶栏、输入框、弹层与侧栏启用细腻磨砂玻璃效果'],
         wpMode: ['动态壁纸范围', '关闭、作为全局窗口背景（对话区+侧栏透出）或仅欢迎首页'],
         wpRippleOpacity: ['壁纸下字符波纹透明度', '开启壁纸后调节首页字符矩阵波纹强度（推荐 35%，设为 0% 直接关闭省电）'],
@@ -135,12 +172,26 @@
         autoCheckUpdate: ['自动检查插件更新', '打开面板时按 6 小时周期静默检查 GitHub 最新 Release 版本，发现更新时给出温和提示'],
       },
       options: {
+        uiTheme: [['classic', 'Classic Studio'], ['apple', 'Apple Design']],
+        appleAccent: [
+          ['blue', '系统蓝'], ['purple', '优雅紫'], ['pink', '活力粉'],
+          ['orange', '暖日橙'], ['green', '清新绿'], ['graphite', '石墨灰'],
+        ],
         language: [['zh-CN', '简体中文'], ['zh-TW', '繁體中文'], ['yue', '粵語'], ['en', 'English'], ['ja', '日本語']],
         homeLayout: [['studio', '仪表盘'], ['classic', '居中'], ['off', '关闭']],
         palette: [
           ['obsidian', '深邃蓝黑'], ['claude', 'Claude'], ['nord', 'Nord 极夜'],
           ['catppuccin', 'Catppuccin'], ['rosepine', 'Rosé Pine'], ['tokyo', 'Tokyo Night'],
           ['dracula', 'Dracula'], ['emerald', '翠影暗绿'], ['custom', '自定义色板'], ['host', '跟随宿主'],
+        ],
+        fontPreset: [
+          ['default', '跟随默认'], ['system', '系统无衬线'], ['pingfang', '苹方 / SF Pro'],
+          ['noto-sans', '思源黑体'], ['lxgw', '霞鹜文楷'], ['harmony', '鸿蒙黑体'],
+          ['serif', '优雅衬线'], ['custom-name', '本机字体名'], ['imported', '本地导入'],
+        ],
+        fontWeight: [
+          ['thin', '极细 (200)'], ['light', '细体 (300)'], ['normal', '常规 (400)'],
+          ['medium', '中等 (500)'], ['semibold', '半粗 (600)'], ['bold', '粗体 (700)'],
         ],
         wpMode: [['off', '关闭'], ['global', '全局窗口背景'], ['home', '仅欢迎首页']],
         logoInk: [['accent', '主题色'], ['foreground', '前景色']],
@@ -218,13 +269,46 @@
       updateSuccessToast: (v) => `Installed v${v}. Restart Antigravity to load it.`,
       updateUpToDateToast: (v) => `v${v} is already up to date`,
       updateErrToast: (e) => `Update error: ${e}`,
-      themeStudioTitle: 'Theme Color Studio',
+      uiThemeCardTitle: 'Interface Theme',
+      uiThemeCardHint: 'Switch complete material system, typography & fluid motion',
+      uiThemeActiveBadge: 'Active',
+      uiThemeClassicName: 'Classic Studio',
+      uiThemeClassicDesc: 'Claude desk aesthetic · 8 palettes & custom token editor',
+      uiThemeAppleName: 'Apple Design',
+      uiThemeAppleDesc: 'Native glass materials · Optical type · Spring physics & gestures',
+      appleAccentTitle: 'Apple System Accent',
+      appleClassicPausedHint: 'Apple Design native materials are active. Your classic palette is safely preserved.',
+      appleBackToClassicBtn: 'Switch to Classic',
+      themeStudioTitle: 'Classic Palette Studio',
       themeStudioHint: 'Quick-pick a preset or switch to Custom to fine-tune tokens',
       themeModeAuto: 'Follow Host Mode', themeModeDark: 'Force Dark', themeModeLight: 'Force Light',
       themeCloneBtn: 'Load Preset', themeResetBtn: 'Reset',
       themeTokens: {
         accent: 'Accent', canvas: 'Canvas', sidebar: 'Sidebar', composer: 'Composer',
         bubble: 'Bubble', fg: 'Text', mutedFg: 'Muted', border: 'Border',
+      },
+      fontStudioTitle: 'Typography Studio',
+      fontStudioHint: 'Global · Main Window & Panel',
+      fontWeightTitle: 'Font Weight',
+      fontPresetTitle: 'Font Family & Source',
+      fontPreviewSample: 'Aa Typography Weight Preview · 123',
+      fontPreviewRegular: (w) => `Body ${w}`,
+      fontPreviewBold: (w) => `Bold ${w}`,
+      fontCustomPlaceholder: 'Enter local font family, e.g. Inter or SF Pro Text…',
+      fontCustomApply: 'Apply',
+      fontCustomSavedToast: 'Custom system font applied',
+      fontLibraryTitle: 'Local Custom Font Library',
+      fontDropTitle: 'Click or drag & drop local font files here',
+      fontDropSub: 'Supports TTF / OTF / WOFF2 / WOFF (up to 32 MB)',
+      fontPathPlaceholder: 'Or paste a local font file path…',
+      fontImportBtn: 'Import Path',
+      fontEmpty: 'No custom fonts imported yet — drop a file or paste a path to begin',
+      fontDelBtn: 'Delete',
+      fontImportedToast: 'Font imported & applied globally',
+      fontBadgeVariable: 'Variable',
+      fontBadgeStatic: (w) => `Static ${w}`,
+      fontWeightShort: {
+        thin: 'Thin', light: 'Light', normal: 'Regular', medium: 'Medium', semibold: 'Semibold', bold: 'Bold',
       },
       wpStudioTitle: 'Dynamic Wallpaper Library',
       wpDropTitle: 'Click or drag & drop video / image here',
@@ -236,9 +320,13 @@
       wpUploading: (pct) => `Importing wallpaper ${pct}%…`,
       wpImportedToast: 'Wallpaper imported & activated',
       labels: {
+        uiTheme: ['Interface Theme', 'Switch between Classic Studio and full Apple Design (materials, optical typography & spring physics)'],
+        appleAccent: ['Apple System Accent', 'Choose a macOS-style accent tint for the Apple Design theme'],
         language: ['Interface Language', 'Switch display language for Antigravity UI and plugin panels'],
         homeLayout: ['Home Layout', 'Switch new-conversation home layout'],
-        palette: ['Color Palette', 'Pick a built-in theme preset, customize your own palette, or follow host'],
+        palette: ['Classic Color Palette', 'Pick a built-in palette or custom tokens when using Classic Studio'],
+        fontPreset: ['Global Interface Font', 'Choose a curated font stack, type a local font family, or apply an imported TTF/OTF/WOFF2 font'],
+        fontWeight: ['Global Font Weight', 'Tune global text thickness from Thin (200) to Bold (700) with automatic heading & bold hierarchy'],
         glassEffect: ['Frosted Glass Material', 'Subtle frosted glass blur for bars, composer and menus'],
         wpMode: ['Dynamic Wallpaper Scope', 'Off, full-window translucent backdrop, or welcome home view only'],
         wpRippleOpacity: ['Home Ripple Opacity (Wallpaper)', 'Control home matrix ripple opacity over wallpaper (35% recommended; 0% turns it off)'],
@@ -294,12 +382,26 @@
         autoCheckUpdate: ['Auto-Check for Updates', 'Silently check GitHub Releases every 6 hours and show an upgrade banner when a newer release is available'],
       },
       options: {
+        uiTheme: [['classic', 'Classic Studio'], ['apple', 'Apple Design']],
+        appleAccent: [
+          ['blue', 'Blue'], ['purple', 'Purple'], ['pink', 'Pink'],
+          ['orange', 'Orange'], ['green', 'Green'], ['graphite', 'Graphite'],
+        ],
         language: [['zh-CN', '简体中文'], ['zh-TW', '繁體中文'], ['yue', '粵語'], ['en', 'English'], ['ja', '日本語']],
         homeLayout: [['studio', 'Studio'], ['classic', 'Classic'], ['off', 'Off']],
         palette: [
           ['obsidian', 'Obsidian'], ['claude', 'Claude'], ['nord', 'Nord'],
           ['catppuccin', 'Catppuccin'], ['rosepine', 'Rosé Pine'], ['tokyo', 'Tokyo Night'],
           ['dracula', 'Dracula'], ['emerald', 'Emerald'], ['custom', 'Custom'], ['host', 'Host'],
+        ],
+        fontPreset: [
+          ['default', 'Default'], ['system', 'System Sans'], ['pingfang', 'PingFang / SF'],
+          ['noto-sans', 'Noto Sans'], ['lxgw', 'LXGW WenKai'], ['harmony', 'HarmonyOS'],
+          ['serif', 'Serif'], ['custom-name', 'Local Name'], ['imported', 'Imported'],
+        ],
+        fontWeight: [
+          ['thin', 'Thin (200)'], ['light', 'Light (300)'], ['normal', 'Regular (400)'],
+          ['medium', 'Medium (500)'], ['semibold', 'Semibold (600)'], ['bold', 'Bold (700)'],
         ],
         wpMode: [['off', 'Off'], ['global', 'Global Window'], ['home', 'Home Only']],
         logoInk: [['accent', 'Accent'], ['foreground', 'Ink']],
@@ -330,7 +432,7 @@
       titleKey: 'grpAppearance',
       defaultOpen: true,
       keys: [
-        'language', 'homeLayout', 'palette', 'glassEffect',
+        'uiTheme', 'appleAccent', 'language', 'homeLayout', 'palette', 'fontPreset', 'fontWeight', 'glassEffect',
         'wpMode', 'wpRippleOpacity', 'wpOpacity', 'wpBlur', 'wpDim', 'wpSurfaceAlpha', 'wpRate', 'wpPauseBlur',
         'logoInk', 'sidebarRestyle', 'sidebarCompact', 'sidebarFoldEmpty',
         'composerRestyle', 'placeholderStyle', 'compactChatLayout',
@@ -371,6 +473,8 @@
   };
 
   const SUBROW_RULES = {
+    appleAccent: { dim: (cfg) => cfg.uiTheme !== 'apple' },
+    palette: { dim: (cfg) => cfg.uiTheme === 'apple' },
     wpRippleOpacity: { dim: (cfg) => !cfg.wpMode || cfg.wpMode === 'off' },
     wpOpacity: { dim: (cfg) => !cfg.wpMode || cfg.wpMode === 'off' },
     wpBlur: { dim: (cfg) => !cfg.wpMode || cfg.wpMode === 'off' },
@@ -393,6 +497,15 @@
     hudRimSource: { dim: (cfg) => !cfg.hudRimProgress },
     hudCompact: { dim: (cfg) => !cfg.hudTopBar && !cfg.hudBottomBar && !cfg.hudRimProgress && !cfg.hudFooterChip },
   };
+
+  const APPLE_ACCENT_DOTS = [
+    { id: 'blue', color: '#0a84ff' },
+    { id: 'purple', color: '#bf5af2' },
+    { id: 'pink', color: '#ff375f' },
+    { id: 'orange', color: '#ff9f0a' },
+    { id: 'green', color: '#30d158' },
+    { id: 'graphite', color: '#8e8e93' },
+  ];
 
   const PRESET_SWATCHES = [
     { id: 'obsidian', accent: '#4d6bfe', bg: '#13161d' },
@@ -530,6 +643,10 @@
     let wallpaperItems = [];
     let wallpaperLoaded = false;
     let wpUploading = false;
+    let fontItems = [];
+    let fontLoaded = false;
+    let fontUploading = false;
+    let fontLibraryOpen = false;
     let updateCheckBusy = false;
     let updateApplyBusy = false;
     let dismissedUpdateVer = '';
@@ -568,6 +685,74 @@
         wallpaperLoaded = true;
         if (rerender) renderForm(app.getConfig());
       } catch {}
+    }
+
+    async function refreshFonts(rerender = true) {
+      try {
+        const res = await app.apiFetch('/api/font/list', { method: 'GET' });
+        if (!res.ok) return;
+        const data = await res.json();
+        fontItems = Array.isArray(data.items) ? data.items : [];
+        fontLoaded = true;
+        if (data.activeFontMeta && typeof app.syncPanelTypography === 'function') {
+          app.syncPanelTypography(app.getConfig(), data.activeFontMeta);
+        }
+        if (typeof app.ensurePanelFontLoaded === 'function') {
+          for (const it of fontItems) {
+            void app.ensurePanelFontLoaded({
+              file: it.name,
+              family: it.family,
+              format: it.format,
+              isVariable: it.isVariable,
+              mtimeMs: it.mtimeMs,
+              httpUrl: it.previewUrl || '',
+            });
+          }
+        }
+        if (rerender) renderForm(app.getConfig());
+      } catch {}
+    }
+
+    async function uploadFontFile(file, progressEl, barEl, t) {
+      if (!file || fontUploading) return;
+      fontUploading = true;
+      fontLibraryOpen = true;
+      if (progressEl) progressEl.classList.add('show');
+      if (barEl) barEl.style.width = '5%';
+      try {
+        const chunkSize = 524288;
+        const total = Math.max(1, Math.ceil(file.size / chunkSize));
+        const uploadId = `f_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+        let lastData = null;
+        for (let index = 0; index < total; index++) {
+          const slice = file.slice(index * chunkSize, Math.min(file.size, (index + 1) * chunkSize));
+          const buf = await slice.arrayBuffer();
+          const chunkBase64 = arrayBufferToBase64(buf);
+          const res = await app.apiFetch('/api/font/upload-chunk', {
+            method: 'POST',
+            body: JSON.stringify({ uploadId, index, total, fileName: file.name, chunkBase64 }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+          lastData = data;
+          const pct = Math.round(((index + 1) / total) * 100);
+          if (barEl) barEl.style.width = `${pct}%`;
+        }
+        if (lastData?.items) fontItems = lastData.items;
+        fontLoaded = true;
+        if (lastData?.activeFontMeta && typeof app.syncPanelTypography === 'function') {
+          app.syncPanelTypography(lastData.config || app.getConfig(), lastData.activeFontMeta);
+        }
+        app.showToast(t.fontImportedToast);
+        await app.refreshStatus();
+        void refreshFonts(true);
+      } catch (err) {
+        app.showToast(t.saveErrToast(err?.message || String(err)));
+      } finally {
+        fontUploading = false;
+        if (progressEl) progressEl.classList.remove('show');
+        if (barEl) barEl.style.width = '0%';
+      }
     }
 
     function arrayBufferToBase64(buf) {
@@ -647,9 +832,11 @@
           activeCategory = cat.id;
           renderCategoryBar(getT());
           renderForm(app.getConfig());
+          window.AGYAppleFluid?.refreshIndicators?.();
         });
         bar.appendChild(btn);
       }
+      window.AGYAppleFluid?.refreshIndicators?.();
     }
 
     function renderCompanions(lastStatus, t) {
@@ -925,6 +1112,112 @@
       }
     }
 
+    function buildUiThemeCard(cfg, t) {
+      const isApple = cfg.uiTheme === 'apple';
+      const curAccent = APPLE_ACCENT_DOTS.some((d) => d.id === cfg.appleAccent) ? cfg.appleAccent : 'blue';
+      const accentLabelMap = new Map(t.options.appleAccent || []);
+
+      const card = document.createElement('div');
+      card.className = 'studio-subcard';
+      card.id = 'card-ui-theme';
+
+      const head = document.createElement('div');
+      head.className = 'studio-subcard-head';
+      head.innerHTML = `<span>${t.uiThemeCardTitle}</span><span class="studio-subcard-hint">${t.uiThemeCardHint}</span>`;
+      card.appendChild(head);
+
+      const grid = document.createElement('div');
+      grid.className = 'ui-theme-grid';
+      grid.setAttribute('role', 'radiogroup');
+      grid.setAttribute('aria-label', t.uiThemeCardTitle);
+
+      const items = [
+        {
+          id: 'classic',
+          cls: 'is-classic',
+          name: t.uiThemeClassicName,
+          desc: t.uiThemeClassicDesc,
+          active: !isApple,
+        },
+        {
+          id: 'apple',
+          cls: 'is-apple',
+          name: t.uiThemeAppleName,
+          desc: t.uiThemeAppleDesc,
+          active: isApple,
+        },
+      ];
+
+      for (const it of items) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ui-theme-option' + (it.active ? ' is-active' : '');
+        btn.setAttribute('role', 'radio');
+        btn.setAttribute('aria-checked', String(it.active));
+        btn.setAttribute('data-ui-theme-opt', it.id);
+        btn.innerHTML = `
+          <div class="ui-theme-preview ${it.cls}" aria-hidden="true">
+            <div class="utp-side">
+              <div class="utp-row is-sel"></div>
+              <div class="utp-row"></div>
+              <div class="utp-row"></div>
+            </div>
+            <div class="utp-main">
+              <div class="utp-bubble"></div>
+              <div class="utp-composer"><span class="utp-send"></span></div>
+            </div>
+          </div>
+          <div class="ui-theme-meta">
+            <div class="ui-theme-name-row">
+              <span class="ui-theme-name">${it.name}</span>
+              <span class="ui-theme-check">${t.uiThemeActiveBadge}</span>
+            </div>
+            <div class="ui-theme-desc">${it.desc}</div>
+          </div>`;
+        btn.addEventListener('click', () => {
+          if ((it.id === 'apple') === isApple) return;
+          void app.saveOne('uiTheme', it.id);
+        });
+        grid.appendChild(btn);
+      }
+      card.appendChild(grid);
+
+      if (isApple) {
+        const accentBar = document.createElement('div');
+        accentBar.className = 'apple-accent-bar';
+        const lbl = document.createElement('div');
+        lbl.className = 'apple-accent-label';
+        lbl.innerHTML = `<span class="apple-accent-title">${t.appleAccentTitle}</span><span class="apple-accent-current">${accentLabelMap.get(curAccent) || curAccent}</span>`;
+        accentBar.appendChild(lbl);
+
+        const dots = document.createElement('div');
+        dots.className = 'apple-accent-dots';
+        dots.setAttribute('role', 'radiogroup');
+        dots.setAttribute('aria-label', t.appleAccentTitle);
+        for (const d of APPLE_ACCENT_DOTS) {
+          const dotBtn = document.createElement('button');
+          dotBtn.type = 'button';
+          dotBtn.className = 'apple-accent-dot' + (curAccent === d.id ? ' is-active' : '');
+          dotBtn.style.setProperty('--dot-col', d.color);
+          const dLabel = accentLabelMap.get(d.id) || d.id;
+          dotBtn.title = dLabel;
+          dotBtn.setAttribute('aria-label', dLabel);
+          dotBtn.setAttribute('role', 'radio');
+          dotBtn.setAttribute('aria-checked', String(curAccent === d.id));
+          dotBtn.setAttribute('data-apple-accent-opt', d.id);
+          dotBtn.addEventListener('click', () => {
+            if (curAccent === d.id) return;
+            void app.saveOne('appleAccent', d.id);
+          });
+          dots.appendChild(dotBtn);
+        }
+        accentBar.appendChild(dots);
+        card.appendChild(accentBar);
+      }
+
+      return card;
+    }
+
     function buildThemeStudioCard(cfg, t) {
       const card = document.createElement('div');
       card.className = 'studio-subcard';
@@ -933,6 +1226,21 @@
       head.className = 'studio-subcard-head';
       head.innerHTML = `<span>${t.themeStudioTitle}</span><span class="studio-subcard-hint">${t.themeStudioHint}</span>`;
       card.appendChild(head);
+
+      if (cfg.uiTheme === 'apple') {
+        const note = document.createElement('div');
+        note.className = 'theme-classic-paused-note';
+        const txt = document.createElement('span');
+        txt.textContent = t.appleClassicPausedHint;
+        const backBtn = document.createElement('button');
+        backBtn.type = 'button';
+        backBtn.textContent = t.appleBackToClassicBtn;
+        backBtn.addEventListener('click', () => void app.saveOne('uiTheme', 'classic'));
+        note.appendChild(txt);
+        note.appendChild(backBtn);
+        card.appendChild(note);
+        return card;
+      }
 
       const swatches = document.createElement('div');
       swatches.className = 'theme-swatches';
@@ -1052,6 +1360,343 @@
         panel.appendChild(grid);
         card.appendChild(panel);
       }
+      return card;
+    }
+
+    function buildFontStudioCard(cfg, t) {
+      if (!fontLoaded) {
+        fontLoaded = true;
+        void refreshFonts(true);
+      }
+      const fe = window.__agCsFontEngine || null;
+      const curPreset = (cfg.fontPreset && typeof cfg.fontPreset === 'string') ? cfg.fontPreset : 'default';
+      const curWeight = (cfg.fontWeight && typeof cfg.fontWeight === 'string') ? cfg.fontWeight : 'normal';
+      const ladder = fe?.FONT_WEIGHT_LADDER?.[curWeight] || { base: 400, medium: 500, semibold: 600, bold: 700 };
+      const activeMeta = typeof app.getActiveFontMeta === 'function' ? app.getActiveFontMeta() : null;
+      const activeItem = fontItems.find((it) => it.name === cfg.fontFile) || null;
+      const resolvedStack = fe ? fe.resolveFontStack(cfg, activeMeta || (activeItem ? { file: activeItem.name, family: activeItem.family, isVariable: activeItem.isVariable } : null)) : '';
+      const isVariableActive = Boolean(curPreset === 'imported' && (activeMeta?.isVariable || activeItem?.isVariable));
+
+      const card = document.createElement('div');
+      card.className = 'studio-subcard';
+      card.id = 'card-font-studio';
+
+      const head = document.createElement('div');
+      head.className = 'studio-subcard-head';
+      head.innerHTML = `<span>${t.fontStudioTitle}</span><span class="studio-subcard-hint">${t.fontStudioHint}</span>`;
+      card.appendChild(head);
+
+      // Live Typography Preview Box
+      const previewBox = document.createElement('div');
+      previewBox.className = 'font-preview-box';
+      if (resolvedStack) previewBox.style.fontFamily = resolvedStack;
+
+      const sampleEl = document.createElement('div');
+      sampleEl.className = 'font-preview-sample';
+      sampleEl.textContent = t.fontPreviewSample;
+      sampleEl.style.fontWeight = String(ladder.base);
+      if (isVariableActive) sampleEl.style.fontVariationSettings = `"wght" ${ladder.base}`;
+
+      const contrastRow = document.createElement('div');
+      contrastRow.className = 'font-preview-contrast';
+      const regSpan = document.createElement('span');
+      regSpan.className = 'font-preview-tag';
+      regSpan.style.fontWeight = String(ladder.base);
+      if (isVariableActive) regSpan.style.fontVariationSettings = `"wght" ${ladder.base}`;
+      regSpan.textContent = t.fontPreviewRegular(ladder.base);
+      const boldSpan = document.createElement('span');
+      boldSpan.className = 'font-preview-tag is-strong';
+      boldSpan.style.fontWeight = String(ladder.bold);
+      if (isVariableActive) boldSpan.style.fontVariationSettings = `"wght" ${ladder.bold}`;
+      boldSpan.textContent = t.fontPreviewBold(ladder.bold);
+
+      const activeBadge = document.createElement('span');
+      activeBadge.className = 'font-preview-active-badge';
+      const presetOptMap = new Map(t.options.fontPreset || []);
+      activeBadge.textContent =
+        curPreset === 'imported' && (activeItem?.displayName || activeMeta?.displayName)
+          ? (activeItem?.displayName || activeMeta?.displayName)
+          : curPreset === 'custom-name' && cfg.fontCustomName
+          ? cfg.fontCustomName
+          : (presetOptMap.get(curPreset) || curPreset);
+
+      contrastRow.appendChild(regSpan);
+      contrastRow.appendChild(boldSpan);
+      contrastRow.appendChild(activeBadge);
+      previewBox.appendChild(sampleEl);
+      previewBox.appendChild(contrastRow);
+      card.appendChild(previewBox);
+
+      // Weight Selector (6 hierarchical weights)
+      const weightLabel = document.createElement('div');
+      weightLabel.className = 'font-block-label';
+      weightLabel.textContent = t.fontWeightTitle;
+      card.appendChild(weightLabel);
+
+      const weightGrid = document.createElement('div');
+      weightGrid.className = 'font-weight-grid';
+      weightGrid.setAttribute('role', 'radiogroup');
+      weightGrid.setAttribute('aria-label', t.fontWeightTitle);
+      const weightSpecs = [
+        ['thin', 200],
+        ['light', 300],
+        ['normal', 400],
+        ['medium', 500],
+        ['semibold', 600],
+        ['bold', 700],
+      ];
+      for (const [wId, wNum] of weightSpecs) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        const isActive = curWeight === wId;
+        btn.className = 'font-weight-btn' + (isActive ? ' is-active' : '');
+        btn.setAttribute('role', 'radio');
+        btn.setAttribute('aria-checked', String(isActive));
+        btn.setAttribute('data-font-weight-opt', wId);
+        const wName = t.fontWeightShort?.[wId] || wId;
+        btn.innerHTML = `<span class="fw-label" style="font-weight:${wNum};">${wName}</span><span class="fw-num">${wNum}</span>`;
+        btn.addEventListener('click', () => {
+          if (curWeight === wId) return;
+          void app.saveOne('fontWeight', wId);
+        });
+        weightGrid.appendChild(btn);
+      }
+      card.appendChild(weightGrid);
+
+      // Font Presets & Source Picker
+      const presetLabel = document.createElement('div');
+      presetLabel.className = 'font-block-label';
+      presetLabel.textContent = t.fontPresetTitle;
+      card.appendChild(presetLabel);
+
+      const presetsWrap = document.createElement('div');
+      presetsWrap.className = 'font-presets-wrap';
+      for (const [pVal, pLbl] of (t.options.fontPreset || [])) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        const isActive = curPreset === pVal;
+        btn.className = 'theme-swatch-btn font-preset-btn' + (isActive ? ' is-active' : '');
+        btn.setAttribute('aria-pressed', String(isActive));
+        btn.setAttribute('data-font-preset-opt', pVal);
+        btn.textContent = pLbl;
+        btn.addEventListener('click', () => {
+          if (pVal === 'imported') {
+            fontLibraryOpen = true;
+            if (!cfg.fontFile && fontItems.length > 0) {
+              void app.saveUpdates({ fontPreset: 'imported', fontFile: fontItems[0].name });
+            } else {
+              void app.saveOne('fontPreset', 'imported');
+            }
+            return;
+          }
+          void app.saveOne('fontPreset', pVal);
+        });
+        presetsWrap.appendChild(btn);
+      }
+      card.appendChild(presetsWrap);
+
+      // Custom local font family input
+      if (curPreset === 'custom-name') {
+        const customRow = document.createElement('div');
+        customRow.className = 'wp-path-row font-custom-row';
+        const customIn = document.createElement('input');
+        customIn.type = 'text';
+        customIn.value = String(cfg.fontCustomName || '');
+        customIn.maxLength = 120;
+        customIn.placeholder = t.fontCustomPlaceholder;
+        customIn.setAttribute('aria-label', t.fontCustomPlaceholder);
+        const applyBtn = document.createElement('button');
+        applyBtn.type = 'button';
+        applyBtn.className = 'primary';
+        applyBtn.textContent = t.fontCustomApply;
+        const submitCustom = async () => {
+          const val = customIn.value.trim();
+          const ok = await app.saveUpdates({ fontPreset: 'custom-name', fontCustomName: val });
+          if (ok && val) app.showToast(t.fontCustomSavedToast);
+        };
+        applyBtn.addEventListener('click', () => void submitCustom());
+        customIn.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Enter') {
+            ev.preventDefault();
+            void submitCustom();
+          }
+        });
+        customRow.appendChild(customIn);
+        customRow.appendChild(applyBtn);
+        card.appendChild(customRow);
+      }
+
+      // Local Custom Font Library & Importer
+      const libDetails = document.createElement('details');
+      libDetails.className = 'font-library-details';
+      libDetails.open = fontLibraryOpen || curPreset === 'imported' || fontItems.length > 0;
+      libDetails.addEventListener('toggle', () => {
+        fontLibraryOpen = libDetails.open;
+      });
+      const libSummary = document.createElement('summary');
+      libSummary.innerHTML = `<span>${t.fontLibraryTitle}</span><span class="studio-subcard-count">${fontItems.length}</span>`;
+      libDetails.appendChild(libSummary);
+
+      const libBody = document.createElement('div');
+      libBody.className = 'font-library-body';
+
+      const fileInput = document.createElement('input');
+      fileInput.type = 'file';
+      fileInput.accept = '.ttf,.otf,.woff2,.woff,font/ttf,font/otf,font/woff2,font/woff';
+      fileInput.style.display = 'none';
+
+      const progressWrap = document.createElement('div');
+      progressWrap.className = 'wp-progress';
+      const progressBar = document.createElement('div');
+      progressBar.className = 'wp-progress-bar';
+      progressWrap.appendChild(progressBar);
+
+      const dropzone = document.createElement('div');
+      dropzone.className = 'wp-dropzone font-dropzone';
+      dropzone.setAttribute('role', 'button');
+      dropzone.setAttribute('tabindex', '0');
+      dropzone.setAttribute('aria-label', t.fontDropTitle);
+      dropzone.innerHTML = `<div class="wp-drop-title">${t.fontDropTitle}</div><div class="wp-drop-sub">${t.fontDropSub}</div>`;
+      dropzone.addEventListener('click', () => fileInput.click());
+      dropzone.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          ev.preventDefault();
+          fileInput.click();
+        }
+      });
+      dropzone.addEventListener('dragover', (ev) => {
+        ev.preventDefault();
+        dropzone.classList.add('is-dragover');
+      });
+      dropzone.addEventListener('dragleave', () => dropzone.classList.remove('is-dragover'));
+      dropzone.addEventListener('drop', (ev) => {
+        ev.preventDefault();
+        dropzone.classList.remove('is-dragover');
+        const f = ev.dataTransfer?.files?.[0];
+        if (f) void uploadFontFile(f, progressWrap, progressBar, t);
+      });
+      fileInput.addEventListener('change', () => {
+        const f = fileInput.files?.[0];
+        fileInput.value = '';
+        if (f) void uploadFontFile(f, progressWrap, progressBar, t);
+      });
+
+      libBody.appendChild(fileInput);
+      libBody.appendChild(dropzone);
+      libBody.appendChild(progressWrap);
+
+      const pathRow = document.createElement('div');
+      pathRow.className = 'wp-path-row';
+      const pathInput = document.createElement('input');
+      pathInput.type = 'text';
+      pathInput.placeholder = t.fontPathPlaceholder;
+      const importBtn = document.createElement('button');
+      importBtn.type = 'button';
+      importBtn.textContent = t.fontImportBtn;
+      importBtn.addEventListener('click', async () => {
+        const fp = pathInput.value.trim();
+        if (!fp) return;
+        importBtn.disabled = true;
+        fontLibraryOpen = true;
+        try {
+          const res = await app.apiFetch('/api/font/import-path', {
+            method: 'POST',
+            body: JSON.stringify({ filePath: fp }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+          pathInput.value = '';
+          if (data.items) fontItems = data.items;
+          if (data.activeFontMeta && typeof app.syncPanelTypography === 'function') {
+            app.syncPanelTypography(data.config || app.getConfig(), data.activeFontMeta);
+          }
+          app.showToast(t.fontImportedToast);
+          await app.refreshStatus();
+          void refreshFonts(true);
+        } catch (err) {
+          app.showToast(t.saveErrToast(err?.message || String(err)));
+        } finally {
+          importBtn.disabled = false;
+        }
+      });
+      pathRow.appendChild(pathInput);
+      pathRow.appendChild(importBtn);
+      libBody.appendChild(pathRow);
+
+      const gallery = document.createElement('div');
+      gallery.className = 'wp-gallery font-gallery';
+      if (fontItems.length === 0) {
+        const empty = document.createElement('div');
+        empty.style.cssText = 'font-size:11px;color:var(--muted-fg);text-align:center;padding:6px 0;';
+        empty.textContent = t.fontEmpty;
+        gallery.appendChild(empty);
+      } else {
+        for (const it of fontItems) {
+          const isActive = curPreset === 'imported' && cfg.fontFile === it.name;
+          const row = document.createElement('div');
+          row.className = 'wp-item font-item' + (isActive ? ' is-active' : '');
+          row.setAttribute('role', 'button');
+          row.setAttribute('tabindex', '0');
+          row.setAttribute('aria-pressed', String(isActive));
+
+          const glyph = document.createElement('div');
+          glyph.className = 'font-item-glyph';
+          glyph.textContent = 'Aa';
+          if (it.family) glyph.style.fontFamily = `"${it.family}", sans-serif`;
+          row.appendChild(glyph);
+
+          const meta = document.createElement('div');
+          meta.className = 'wp-item-meta';
+          const nameEl = document.createElement('div');
+          nameEl.className = 'wp-item-name';
+          nameEl.textContent = it.displayName || it.name;
+          if (it.family) nameEl.style.fontFamily = `"${it.family}", sans-serif`;
+          const subEl = document.createElement('div');
+          subEl.className = 'wp-item-sub';
+          const extTag = String(it.name || '').split('.').pop().toUpperCase();
+          const kindTag = it.isVariable ? t.fontBadgeVariable : t.fontBadgeStatic(it.weightClass || 400);
+          subEl.textContent = `${extTag} · ${kindTag} · ${fmtSize(it.size)}`;
+          meta.appendChild(nameEl);
+          meta.appendChild(subEl);
+          row.appendChild(meta);
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'wp-item-del';
+          delBtn.textContent = t.fontDelBtn;
+          delBtn.addEventListener('click', async (ev) => {
+            ev.stopPropagation();
+            const res = await app.apiFetch('/api/font/delete', {
+              method: 'POST',
+              body: JSON.stringify({ name: it.name }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data.ok) {
+              fontItems = data.items || [];
+              if (typeof app.syncPanelTypography === 'function') {
+                app.syncPanelTypography(data.config || app.getConfig(), data.activeFontMeta || null);
+              }
+              await app.refreshStatus();
+            }
+          });
+          row.appendChild(delBtn);
+
+          const activateFont = () => {
+            void app.saveUpdates({ fontPreset: 'imported', fontFile: it.name });
+          };
+          row.addEventListener('click', activateFont);
+          row.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Enter' || ev.key === ' ') {
+              ev.preventDefault();
+              activateFont();
+            }
+          });
+          gallery.appendChild(row);
+        }
+      }
+      libBody.appendChild(gallery);
+      libDetails.appendChild(libBody);
+      card.appendChild(libDetails);
       return card;
     }
 
@@ -1415,7 +2060,13 @@
         sec.className = 'section';
         const body = document.createElement('div');
         body.className = 'section-body';
+        body.appendChild(buildUiThemeCard(cfg, t));
         for (const key of THEME_KEYS) {
+          if (key === 'palette' && cfg.uiTheme === 'apple') {
+            body.appendChild(buildThemeStudioCard(cfg, t));
+            body.appendChild(buildFontStudioCard(cfg, t));
+            continue;
+          }
           if (key === 'sidebarCompact' || key === 'sidebarFoldEmpty') {
             if (cfg.sidebarRestyle === false) continue;
           }
@@ -1423,6 +2074,7 @@
           body.appendChild(buildSettingRow(key, cfg, t));
           if (key === 'palette') {
             body.appendChild(buildThemeStudioCard(cfg, t));
+            body.appendChild(buildFontStudioCard(cfg, t));
           }
         }
         sec.appendChild(body);
@@ -1501,22 +2153,27 @@
     }
 
     function navigateToSection(section) {
+      const rawSec = String(section || '').toLowerCase();
       const map = {
         appearance: 'theme',
         theme: 'theme',
+        font: 'theme',
         wallpaper: 'wallpaper',
         interaction: 'interaction',
         telemetry: 'telemetry',
         powertools: 'powertools',
       };
-      activeCategory = map[String(section || '').toLowerCase()] || 'theme';
+      activeCategory = map[rawSec] || 'theme';
+      if (rawSec === 'font') fontLibraryOpen = true;
       searchQuery = '';
       const searchEl = document.getElementById('ctrl-search');
       if (searchEl) searchEl.value = '';
       renderCategoryBar(getT());
       renderForm(app.getConfig());
       const focusTarget =
-        activeCategory === 'theme'
+        rawSec === 'font'
+          ? document.getElementById('card-font-studio')
+          : activeCategory === 'theme'
           ? document.getElementById('card-theme-studio')
           : activeCategory === 'wallpaper'
           ? document.getElementById('card-wallpaper-studio')
@@ -1597,6 +2254,7 @@
     document.getElementById('btn-refresh').addEventListener('click', () => {
       closeMoreMenu();
       wallpaperLoaded = false;
+      fontLoaded = false;
       void app.refreshStatus();
     });
     document.getElementById('btn-relaunch').addEventListener('click', () => app.postAction('/api/relaunch', 'btnRelaunch'));

@@ -40,12 +40,13 @@ const PAYLOAD_ROOT_FILES = [
   'cdp.js',
   'inject.js',
   'wallpaper-server.js',
+  'font-server.js',
   'install.ps1',
   'install.sh',
 ];
 
 const PAYLOAD_DIRS = ['assets', 'plugin', 'sidecars', 'features', 'scripts', 'hooks'];
-const PAYLOAD_SKIP_NAMES = new Set(['.DS_Store', 'Thumbs.db', 'desktop.ini', 'node_modules', '.watch.pid', 'watch.log', 'config.json', 'wallpapers']);
+const PAYLOAD_SKIP_NAMES = new Set(['.DS_Store', 'Thumbs.db', 'desktop.ini', 'node_modules', '.watch.pid', 'watch.log', 'config.json', 'wallpapers', 'fonts']);
 
 function collectDirFiles(rootDir, relDir, outMap) {
   const absDir = path.join(rootDir, relDir);

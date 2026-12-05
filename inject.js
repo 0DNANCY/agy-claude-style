@@ -5,6 +5,7 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 let cdpApi = require('./cdp');
 const { createWallpaperMediaServer, isSafeWallpaperFileName } = require('./wallpaper-server');
+const { createFontAssetServer, isSafeFontFileName, FONT_MIME_BY_EXT } = require('./font-server');
 const {
   PID_FILE,
   SETTING_BINDING,
@@ -35,6 +36,51 @@ async function getInjectUpdateManager() {
 
 function getWallpapersDir() {
   return path.join(cdpApi.STATE_DIR || __dirname, 'wallpapers');
+}
+
+function getFontsDir() {
+  return path.join(cdpApi.STATE_DIR || __dirname, 'fonts');
+}
+
+function readFontChunkForCdp(fileName, offset = 0, length = 524288) {
+  const fontsDir = getFontsDir();
+  if (!isSafeFontFileName(fileName) || !fs.existsSync(fontsDir)) {
+    return { ok: false, error: 'Font not found' };
+  }
+  const realRoot = fs.realpathSync(fontsDir);
+  const abs = path.resolve(realRoot, fileName);
+  if (!abs.startsWith(realRoot + path.sep) || !fs.existsSync(abs)) {
+    return { ok: false, error: 'Font not found' };
+  }
+  const realFile = fs.realpathSync(abs);
+  if (!realFile.startsWith(realRoot + path.sep)) return { ok: false, error: 'Font not found' };
+  const st = fs.statSync(realFile);
+  if (!st.isFile()) return { ok: false, error: 'Font not found' };
+  const safeOffset = Math.max(0, Math.min(st.size, Number(offset) || 0));
+  const safeLen = Math.max(1, Math.min(524288, Number(length) || 524288));
+  const toRead = Math.max(0, Math.min(safeLen, st.size - safeOffset));
+  const ext = path.extname(fileName).toLowerCase();
+  const mime = FONT_MIME_BY_EXT[ext] || 'application/octet-stream';
+  if (toRead === 0) {
+    return { ok: true, base64: '', offset: safeOffset, nextOffset: safeOffset, totalSize: st.size, mime, eof: true };
+  }
+  const fd = fs.openSync(realFile, 'r');
+  try {
+    const buf = Buffer.alloc(toRead);
+    const bytesRead = fs.readSync(fd, buf, 0, toRead, safeOffset);
+    const nextOffset = safeOffset + bytesRead;
+    return {
+      ok: true,
+      base64: buf.subarray(0, bytesRead).toString('base64'),
+      offset: safeOffset,
+      nextOffset,
+      totalSize: st.size,
+      mime,
+      eof: nextOffset >= st.size,
+    };
+  } finally {
+    fs.closeSync(fd);
+  }
 }
 
 function readWallpaperChunkForCdp(fileName, offset = 0, length = 524288) {
@@ -141,7 +187,12 @@ async function injectOnce() {
     const tmpSrv = createWallpaperMediaServer({ wallpapersDir: getWallpapersDir() });
     wallpaperMeta = tmpSrv.resolveActiveMeta(cfg.wpFile);
   }
-  const expr = cdpApi.buildInjectExpression(cfg, { wallpaperMeta });
+  let fontMeta = null;
+  if (cfg.fontPreset === 'imported' && cfg.fontFile) {
+    const tmpFontSrv = createFontAssetServer({ fontsDir: getFontsDir() });
+    fontMeta = tmpFontSrv.resolveActiveMeta(cfg.fontFile);
+  }
+  const expr = cdpApi.buildInjectExpression(cfg, { wallpaperMeta, fontMeta });
   for (const page of pages) {
     const session = await cdpApi.CdpSession.connect(page.webSocketDebuggerUrl);
     try {
@@ -364,6 +415,7 @@ async function createWatchController({
   let currentCodeHash = cdpApi.computeHash(cdpApi.readRuntimeBundle());
   let currentCssHash = cdpApi.computeHash(cdpApi.readCss());
   const wpMediaServer = createWallpaperMediaServer({ wallpapersDir: getWallpapersDir() });
+  const fontAssetServer = createFontAssetServer({ fontsDir: getFontsDir() });
   async function resolveCurrentWallpaperMeta(cfgObj) {
     const targetCfg = cfgObj || currentConfig;
     if (!targetCfg || targetCfg.wpMode === 'off' || !targetCfg.wpFile) return null;
@@ -374,8 +426,19 @@ async function createWatchController({
     }
     return wpMediaServer.resolveActiveMeta(targetCfg.wpFile);
   }
+  async function resolveCurrentFontMeta(cfgObj) {
+    const targetCfg = cfgObj || currentConfig;
+    if (!targetCfg || targetCfg.fontPreset !== 'imported' || !targetCfg.fontFile) return null;
+    if (!fontAssetServer.getPort()) {
+      try {
+        await fontAssetServer.ensureStarted();
+      } catch {}
+    }
+    return fontAssetServer.resolveActiveMeta(targetCfg.fontFile);
+  }
   let currentWpMeta = await resolveCurrentWallpaperMeta(currentConfig);
-  let expr = cdpApi.buildInjectExpression(currentConfig, { wallpaperMeta: currentWpMeta });
+  let currentFontMeta = await resolveCurrentFontMeta(currentConfig);
+  let expr = cdpApi.buildInjectExpression(currentConfig, { wallpaperMeta: currentWpMeta, fontMeta: currentFontMeta });
   let configExpr = cdpApi.buildConfigScriptExpression(currentConfig, currentCodeHash);
   let shuttingDown = false;
   let tickTimer = null;
@@ -428,6 +491,7 @@ async function createWatchController({
       );
     }
     await wpMediaServer.close().catch(() => {});
+    await fontAssetServer.close().catch(() => {});
     closeAllSessions();
     releasePidFile();
     process.removeListener('exit', releasePidFile);
@@ -437,6 +501,11 @@ async function createWatchController({
     if (opts.wpMeta !== undefined) {
       await entry.session
         .evaluate(`window.__agClaudeStyle?.setWallpaperMeta?.(${JSON.stringify(opts.wpMeta)})`)
+        .catch(() => {});
+    }
+    if (opts.fontMeta !== undefined) {
+      await entry.session
+        .evaluate(`window.__agClaudeStyle?.setFontMeta?.(${JSON.stringify(opts.fontMeta)})`)
         .catch(() => {});
     }
     return applyPageScripts(entry, { expr, configExpr, refreshOnly: opts.refreshOnly });
@@ -545,6 +614,26 @@ async function createWatchController({
                 .send('Runtime.evaluate', {
                       contextId: executionContextId,
                   expression: `window.__agCsWallpaperChunkReply?.(${JSON.stringify(reqId)}, ${JSON.stringify(reply)})`,
+                })
+                .catch(() => {});
+            }
+            return;
+          }
+          if (key === '__fontRead' && value && typeof value === 'object') {
+            const reqId = typeof value.reqId === 'string' ? value.reqId : '';
+            const reply = (() => {
+              try {
+                if (value.file !== currentConfig.fontFile) return { ok: false, error: 'Font not active' };
+                return readFontChunkForCdp(value.file, value.offset, value.length);
+              } catch (err) {
+                return { ok: false, error: err?.message || String(err) };
+              }
+            })();
+            if (reqId) {
+              session
+                .send('Runtime.evaluate', {
+                  contextId: executionContextId,
+                  expression: `window.__agCsFontChunkReply?.(${JSON.stringify(reqId)}, ${JSON.stringify(reply)})`,
                 })
                 .catch(() => {});
             }
@@ -910,8 +999,9 @@ async function createWatchController({
         currentCodeHash = nextCodeHash;
         currentCssHash = nextCssHash;
         currentWpMeta = await resolveCurrentWallpaperMeta(currentConfig);
+        currentFontMeta = await resolveCurrentFontMeta(currentConfig);
         if (!refreshOnly) {
-          expr = cdpApi.buildInjectExpression(currentConfig, { wallpaperMeta: currentWpMeta });
+          expr = cdpApi.buildInjectExpression(currentConfig, { wallpaperMeta: currentWpMeta, fontMeta: currentFontMeta });
         }
         configExpr = cdpApi.buildConfigScriptExpression(currentConfig, currentCodeHash);
       } catch (err) {
@@ -922,7 +1012,7 @@ async function createWatchController({
       for (const entry of attached.values()) {
         if (!entry) continue;
         try {
-          await apply(entry, { refreshOnly, wpMeta: currentWpMeta });
+          await apply(entry, { refreshOnly, wpMeta: currentWpMeta, fontMeta: currentFontMeta });
           n++;
         } catch {}
       }

@@ -136,6 +136,20 @@
     }
 
     let currentLang = normalize(initialConfig?.language, 'zh-CN');
+    let currentFontCfg = {
+      fontPreset: initialConfig?.fontPreset || 'default',
+      fontCustomName: initialConfig?.fontCustomName || '',
+      fontFile: initialConfig?.fontFile || '',
+      fontWeight: initialConfig?.fontWeight || 'normal',
+    };
+
+    function applyFont(cfgObj) {
+      const fe = globalThis.__agCsFontEngine;
+      if (!fe || typeof fe.syncSidecarFont !== 'function' || !doc) return;
+      try {
+        fe.syncSidecarFont(doc, cfgObj);
+      } catch {}
+    }
 
     function applyLang(lang) {
       currentLang = normalize(lang, 'zh-CN');
@@ -148,14 +162,31 @@
     }
 
     applyLang(currentLang);
+    applyFont(currentFontCfg);
 
     const api = {
       version: VERSION,
       codeHash: CODE_HASH,
       sidecar: true,
       refreshConfig(next) {
-        if (next && typeof next === 'object' && Object.prototype.hasOwnProperty.call(next, 'language')) {
-          applyLang(next.language);
+        if (next && typeof next === 'object') {
+          if (Object.prototype.hasOwnProperty.call(next, 'language')) {
+            applyLang(next.language);
+          }
+          if (
+            Object.prototype.hasOwnProperty.call(next, 'fontPreset') ||
+            Object.prototype.hasOwnProperty.call(next, 'fontCustomName') ||
+            Object.prototype.hasOwnProperty.call(next, 'fontFile') ||
+            Object.prototype.hasOwnProperty.call(next, 'fontWeight')
+          ) {
+            currentFontCfg = {
+              fontPreset: next.fontPreset ?? currentFontCfg.fontPreset,
+              fontCustomName: next.fontCustomName ?? currentFontCfg.fontCustomName,
+              fontFile: next.fontFile ?? currentFontCfg.fontFile,
+              fontWeight: next.fontWeight ?? currentFontCfg.fontWeight,
+            };
+            applyFont(currentFontCfg);
+          }
         }
       },
       getState() {
@@ -169,6 +200,12 @@
         if (domTranslator) {
           try {
             domTranslator.destroy();
+          } catch {}
+        }
+        const fe = globalThis.__agCsFontEngine;
+        if (fe && typeof fe.removeFontStyle === 'function' && doc) {
+          try {
+            fe.removeFontStyle(doc);
           } catch {}
         }
         if (doc?.documentElement) {

@@ -259,7 +259,7 @@ function Expand-PluginZipSafe([string]$ZipPath, [string]$DestDir) {
         $norm = $norm.Substring($stripPrefix.Length)
       }
       if ([string]::IsNullOrWhiteSpace($norm)) { continue }
-      if ($norm -match '^(installer|\.git|wallpapers)(/|$)' -or $norm -eq 'config.json') { continue }
+      if ($norm -match '^(installer|\.git|wallpapers|fonts)(/|$)' -or $norm -eq 'config.json') { continue }
       $expandedBytes += $e.Length
       if ($expandedBytes -gt 128MB) { throw 'Expanded plugin archive is too large' }
       if ($norm.Contains(':') -or -not $seen.Add($norm)) { throw 'Unsafe or duplicate archive entry' }
@@ -428,7 +428,7 @@ function Install-VerifiedPayload([string]$Target, [string]$ExpectedVersion) {
     foreach ($file in @('mcp_config.json', 'plugin/mcp-host.js', 'cdp.js', 'inject.js', 'ui-runtime.js', 'sidecars/panel/sidecar.json', 'sidecars/panel/main.mjs')) {
       if (-not (Test-Path -LiteralPath (Join-Path $stage $file) -PathType Leaf)) { throw "Missing plugin file $file" }
     }
-    foreach ($name in @('config.json', 'wallpapers')) {
+    foreach ($name in @('config.json', 'wallpapers', 'fonts')) {
       $oldData = Join-Path $Target $name
       if ((Test-Path -LiteralPath $oldData) -and -not (Test-Path -LiteralPath (Join-Path $stage $name))) {
         $item = Get-Item -LiteralPath $oldData -Force

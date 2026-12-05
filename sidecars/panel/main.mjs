@@ -12,6 +12,7 @@ import { fetchSshRemoteRequests, listConfiguredSshHosts } from './lib/ssh-remote
 import { fetchSubagentTree, isKnownIdle } from './lib/subagent-tree.mjs';
 import { SidecarOwner } from './lib/sidecar-owner.mjs';
 import { createWallpaperStore } from './lib/wallpaper-store.mjs';
+import { createFontStore } from './lib/font-store.mjs';
 import {
   createUpdateManager,
   openExternalReleaseUrl,
@@ -31,6 +32,7 @@ let { injectOnce, createWatchController } = require('../../inject.js');
 const lifecycle = require('../../plugin/host-lifecycle.js');
 const petEggs = require('../../pet-eggs.js');
 const { createWallpaperMediaServer } = require('../../wallpaper-server.js');
+const { createFontAssetServer } = require('../../font-server.js');
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const HTML_PATH = join(__dirname, 'index.html');
@@ -508,6 +510,9 @@ async function startPanelSidecar() {
   const uiDir = join(__dirname, 'ui');
   const uiAssets = [
     ['/ui/panel.css', join(uiDir, 'panel.css'), 'text/css; charset=utf-8'],
+    ['/ui/apple-theme.css', join(uiDir, 'apple-theme.css'), 'text/css; charset=utf-8'],
+    ['/ui/apple-fluid.js', join(uiDir, 'apple-fluid.js'), 'application/javascript; charset=utf-8'],
+    ['/ui/font-engine.js', join(PLUGIN_INSTALL_DIR, 'features', 'font-engine.js'), 'application/javascript; charset=utf-8'],
     ['/ui/control-tab.js', join(uiDir, 'control-tab.js'), 'application/javascript; charset=utf-8'],
     ['/ui/dashboard-tab.js', join(uiDir, 'dashboard-tab.js'), 'application/javascript; charset=utf-8'],
     ['/ui/remote-tab.js', join(uiDir, 'remote-tab.js'), 'application/javascript; charset=utf-8'],
@@ -540,9 +545,52 @@ async function startPanelSidecar() {
     return fn(data, req);
   };
 
-  app.api('/api/status', guardApi(async () => getPanelStatus()), 'GET');
-  app.api('/api/config', guardApi(async (data) => applyConfigUpdate(data)), 'POST');
-  app.api('/api/reset', guardApi(async () => resetConfig()), 'POST');
+  const wallpaperDir = join(cdp.STATE_DIR, 'wallpapers');
+  const wallpaperStore = createWallpaperStore({ wallpapersDir: wallpaperDir });
+  const panelWallpaperServer = createWallpaperMediaServer({ wallpapersDir: wallpaperDir });
+
+  const fontDir = join(cdp.STATE_DIR, 'fonts');
+  const fontStore = createFontStore({ fontsDir: fontDir });
+  const panelFontServer = createFontAssetServer({ fontsDir: fontDir });
+
+  async function resolvePanelActiveFontMeta(cfgObj) {
+    const targetCfg = cfgObj || safeCall(() => cdp.readConfig(), {});
+    if (!targetCfg || targetCfg.fontPreset !== 'imported' || !targetCfg.fontFile) return null;
+    try {
+      await panelFontServer.ensureStarted();
+    } catch {}
+    return panelFontServer.resolveActiveMeta(targetCfg.fontFile);
+  }
+
+  async function attachFontPreviews(items) {
+    if (!items.length) return [];
+    let srvInfo = null;
+    try {
+      srvInfo = await panelFontServer.ensureStarted();
+    } catch {}
+    return items.map((it) => {
+      const meta = panelFontServer.resolveActiveMeta(it.name);
+      return {
+        ...it,
+        previewUrl: srvInfo && meta ? meta.httpUrl : '',
+      };
+    });
+  }
+
+  app.api('/api/status', guardApi(async () => {
+    const st = await getPanelStatus();
+    const activeFontMeta = await resolvePanelActiveFontMeta(st.config);
+    return { ...st, activeFontMeta };
+  }), 'GET');
+  app.api('/api/config', guardApi(async (data) => {
+    const res = await applyConfigUpdate(data);
+    const activeFontMeta = await resolvePanelActiveFontMeta(res.config);
+    return { ...res, activeFontMeta };
+  }), 'POST');
+  app.api('/api/reset', guardApi(async () => {
+    const res = await resetConfig();
+    return { ...res, activeFontMeta: null };
+  }), 'POST');
   app.api('/api/reinject', guardApi(async () => {
     try {
       await injectOnce();
@@ -823,10 +871,6 @@ async function startPanelSidecar() {
     }
   }), 'POST');
 
-  const wallpaperDir = join(cdp.STATE_DIR, 'wallpapers');
-  const wallpaperStore = createWallpaperStore({ wallpapersDir: wallpaperDir });
-  const panelWallpaperServer = createWallpaperMediaServer({ wallpapersDir: wallpaperDir });
-
   async function attachWallpaperPreviews(items) {
     if (!items.length) return [];
     let srvInfo = null;
@@ -897,6 +941,86 @@ async function startPanelSidecar() {
     } catch (err) {
       return new Response(JSON.stringify({ ok: false, error: err?.message || String(err) }), {
         status: 400,
+        contentType: 'application/json',
+      });
+    }
+  }), 'POST');
+
+  app.api('/api/font/list', guardApi(async () => {
+    const cfg = cdp.readConfig();
+    const items = await attachFontPreviews(fontStore.list());
+    const activeFontMeta = await resolvePanelActiveFontMeta(cfg);
+    return { ok: true, items, activeFile: cfg.fontFile || '', activeFontMeta };
+  }), 'GET');
+
+  app.api('/api/font/upload-chunk', guardApi(async (data) => {
+    try {
+      const result = fontStore.uploadChunk(data || {});
+      if (!result.done) return result;
+      const cfgRes = await applyConfigUpdate({
+        updates: { fontPreset: 'imported', fontFile: result.item.name },
+      });
+      const items = await attachFontPreviews(fontStore.list());
+      const activeFontMeta = await resolvePanelActiveFontMeta(cfgRes.config);
+      return { ok: true, done: true, item: result.item, items, config: cfgRes.config, activeFontMeta };
+    } catch (err) {
+      return new Response(JSON.stringify({ ok: false, error: err?.message || String(err) }), {
+        status: 400,
+        contentType: 'application/json',
+      });
+    }
+  }), 'POST');
+
+  app.api('/api/font/import-path', guardApi(async (data) => {
+    try {
+      const result = fontStore.importFromPath(data?.filePath || '');
+      const cfgRes = await applyConfigUpdate({
+        updates: { fontPreset: 'imported', fontFile: result.item.name },
+      });
+      const items = await attachFontPreviews(fontStore.list());
+      const activeFontMeta = await resolvePanelActiveFontMeta(cfgRes.config);
+      return { ok: true, item: result.item, items, config: cfgRes.config, activeFontMeta };
+    } catch (err) {
+      return new Response(JSON.stringify({ ok: false, error: err?.message || String(err) }), {
+        status: 400,
+        contentType: 'application/json',
+      });
+    }
+  }), 'POST');
+
+  app.api('/api/font/delete', guardApi(async (data) => {
+    try {
+      const fileName = String(data?.name || '').trim();
+      const delRes = fontStore.remove(fileName);
+      const cur = cdp.readConfig();
+      if (cur.fontFile === fileName) {
+        const nextFile = delRes.remaining?.[0]?.name || '';
+        const updates = nextFile
+          ? { fontFile: nextFile }
+          : { fontFile: '', fontPreset: cur.fontPreset === 'imported' ? 'default' : cur.fontPreset };
+        await applyConfigUpdate({ updates });
+      }
+      const nextCfg = cdp.readConfig();
+      const items = await attachFontPreviews(fontStore.list());
+      const activeFontMeta = await resolvePanelActiveFontMeta(nextCfg);
+      return { ok: true, items, config: nextCfg, activeFontMeta };
+    } catch (err) {
+      return new Response(JSON.stringify({ ok: false, error: err?.message || String(err) }), {
+        status: 400,
+        contentType: 'application/json',
+      });
+    }
+  }), 'POST');
+
+  app.api('/api/font/read-chunk', guardApi(async (data) => {
+    try {
+      const fileName = String(data?.file || '').trim();
+      const offset = Number(data?.offset) || 0;
+      const length = Number(data?.length) || 524288;
+      return fontStore.readChunkBase64(fileName, offset, length);
+    } catch (err) {
+      return new Response(JSON.stringify({ ok: false, error: err?.message || String(err) }), {
+        status: 404,
         contentType: 'application/json',
       });
     }
@@ -1108,6 +1232,7 @@ async function startPanelSidecar() {
         }
       }
       await panelWallpaperServer.close().catch(() => {});
+      await panelFontServer.close().catch(() => {});
       await app.close();
     } catch {
       // ignore close errors

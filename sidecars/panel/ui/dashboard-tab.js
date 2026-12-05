@@ -1312,6 +1312,7 @@
       btn.addEventListener('click', () => {
         selectedStatus = btn.getAttribute('data-status') || 'all';
         document.getElementById('req-status-pills').querySelectorAll('button').forEach((b) => b.classList.toggle('is-active', b === btn));
+        window.AGYAppleFluid?.refreshIndicators?.();
         loadedLimit = PAGE_SIZE;
         void refresh({ syncSsh: false, preserveScroll: false });
       });
@@ -1340,6 +1341,7 @@
       btn.addEventListener('click', () => {
         heatMetric = btn.getAttribute('data-metric') || 'tokens';
         document.getElementById('heat-metric-seg').querySelectorAll('button').forEach((b) => b.classList.toggle('is-active', b === btn));
+        window.AGYAppleFluid?.refreshIndicators?.();
         renderHeatmap(lastHeatCells, { autoScroll: false });
       });
     });

@@ -7,7 +7,7 @@ const path = require('path');
 const { execFileSync, spawn } = require('child_process');
 
 const STYLE_ID = 'ag-claude-style-css';
-const PLUGIN_VERSION = '4.2.2';
+const PLUGIN_VERSION = '5.0.0';
 const SETTING_BINDING = '__agClaudeStyleSetting';
 const IS_MAC = process.platform === 'darwin';
 const IS_WIN = process.platform === 'win32';
@@ -58,8 +58,14 @@ const CONFIG_FILE = CONFIG_FILE_ENV
 
 const DEFAULT_CONFIG = {
   language: 'zh-CN',
+  uiTheme: 'classic',
+  appleAccent: 'blue',
   palette: 'obsidian',
   customTheme: {},
+  fontPreset: 'default',
+  fontCustomName: '',
+  fontFile: '',
+  fontWeight: 'normal',
   glassEffect: true,
   wpMode: 'off',
   wpFile: '',
@@ -133,12 +139,20 @@ const CUSTOM_THEME_COLOR_KEYS = new Set(['accent', 'canvas', 'sidebar', 'compose
 const CUSTOM_THEME_ALLOWED_KEYS = new Set(['base', 'mode', ...CUSTOM_THEME_COLOR_KEYS]);
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const WP_FILE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/;
+const FONT_FILE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,115}\.(?:ttf|otf|woff2|woff)$/i;
+const FONT_NAME_FORBIDDEN_RE = /[\x00-\x1f\x7f;{}<>\\()@`]/;
 
 // Shared declarative schema consumed by inject.js and sidecar config endpoints.
 const CONFIG_VALIDATORS = {
   language: ['zh-CN', 'zh-TW', 'yue', 'en', 'ja'],
+  uiTheme: ['classic', 'apple'],
+  appleAccent: ['blue', 'purple', 'pink', 'orange', 'green', 'graphite'],
   palette: ['obsidian', 'claude', 'nord', 'catppuccin', 'rosepine', 'tokyo', 'dracula', 'emerald', 'custom', 'host'],
   customTheme: { type: 'customTheme' },
+  fontPreset: ['default', 'system', 'pingfang', 'noto-sans', 'lxgw', 'harmony', 'serif', 'custom-name', 'imported'],
+  fontCustomName: { type: 'string', maxLength: 120, kind: 'fontName' },
+  fontFile: { type: 'string', maxLength: 120, kind: 'fontFile' },
+  fontWeight: ['thin', 'light', 'normal', 'medium', 'semibold', 'bold'],
   glassEffect: 'boolean',
   wpMode: ['off', 'global', 'home'],
   wpFile: { type: 'string', maxLength: 120, kind: 'wpFile' },
@@ -244,15 +258,19 @@ function sanitizeConfigForPage(config) {
   delete out.loopBreakerThreshold;
   delete out.gitShadowCheckpoint;
   delete out.hookInlineStatus;
-  if (typeof out.proxyUrl === 'string' && out.proxyUrl) {
-    out.proxyUrl = redactProxyUrlString(out.proxyUrl);
-  }
+  delete out.sshRemoteStats;
+  delete out.sshHost;
+  delete out.proxyEnabled;
+  delete out.proxyUrl;
+  delete out.proxyBypass;
+  delete out.proxyForceHttp1;
+  delete out.proxyColdStartAlert;
   return out;
 }
 
 const HOST_ONLY_CONFIG_KEYS = new Set([
   'autoRelaunchWithCdp', 'proxyEnabled', 'proxyUrl', 'proxyBypass', 'proxyForceHttp1',
-  'sshRemoteStats', 'sshHost', 'wpFile', 'stagePromptInjection',
+  'sshRemoteStats', 'sshHost', 'wpFile', 'fontFile', 'stagePromptInjection',
   'loopBreakerEnabled', 'loopBreakerThreshold', 'gitShadowCheckpoint', 'hookInlineStatus',
 ]);
 
@@ -297,6 +315,14 @@ function validateConfigSetting(key, value) {
       if (rule.kind === 'wpFile') {
         if (!trimmed) return true;
         return !trimmed.includes('..') && WP_FILE_RE.test(trimmed);
+      }
+      if (rule.kind === 'fontFile') {
+        if (!trimmed) return true;
+        return !trimmed.includes('..') && FONT_FILE_RE.test(trimmed);
+      }
+      if (rule.kind === 'fontName') {
+        if (!trimmed) return true;
+        return !FONT_NAME_FORBIDDEN_RE.test(trimmed);
       }
       if (rule.kind === 'sshHost') {
         if (!trimmed) return true;
@@ -571,7 +597,7 @@ function readCss() {
   return fs.readFileSync(path.join(__dirname, 'style.css'), 'utf8');
 }
 
-const RUNTIME_PARTS = ['i18n-locales.js', 'i18n-core.js', 'sidecar-core.js', 'usage-core.js', 'ripple-core.js', 'mascot-core.js', 'pet-eggs.js', 'crab-assets.js', 'effort-core.js', 'perf-assets.js', 'ui-rewind.js', 'features/theme-engine.js', 'features/wallpaper.js', 'features/branch-edit.js', 'features/file-menu.js', 'features/task-progress.js', 'features/extensions-dock.js', 'features/hide-on-close.js', 'features/unread-title.js', 'features/stage-collapse.js', 'features/sidebar-polish.js', 'ui-runtime.js'];
+const RUNTIME_PARTS = ['i18n-locales.js', 'i18n-core.js', 'sidecar-core.js', 'usage-core.js', 'ripple-core.js', 'mascot-core.js', 'pet-eggs.js', 'crab-assets.js', 'effort-core.js', 'perf-assets.js', 'ui-rewind.js', 'features/theme-engine.js', 'features/font-engine.js', 'features/apple-fluid.js', 'features/wallpaper.js', 'features/branch-edit.js', 'features/file-menu.js', 'features/task-progress.js', 'features/extensions-dock.js', 'features/hide-on-close.js', 'features/unread-title.js', 'features/stage-collapse.js', 'features/sidebar-polish.js', 'ui-runtime.js'];
 
 function readRuntimeBundle() {
   return RUNTIME_PARTS.map((f) => fs.readFileSync(path.join(__dirname, f), 'utf8')).join('\n');
@@ -659,6 +685,7 @@ function buildInjectExpression(customConfig, extraOpts = {}) {
   const codeHash = computeHash(bundle);
   const sidecarLogos = readInstalledSidecarLogos();
   const wallpaperMeta = extraOpts && extraOpts.wallpaperMeta ? extraOpts.wallpaperMeta : null;
+  const fontMeta = extraOpts && extraOpts.fontMeta ? extraOpts.fontMeta : null;
   return `(() => {
     const css = ${JSON.stringify(css)};
     const applyStyle = () => {
@@ -691,6 +718,7 @@ function buildInjectExpression(customConfig, extraOpts = {}) {
         }
         globalThis.__agCsSidecarLogos = ${JSON.stringify(sidecarLogos)};
         globalThis.__agCsWallpaperMeta = ${JSON.stringify(wallpaperMeta)};
+        globalThis.__agCsFontMeta = ${JSON.stringify(fontMeta)};
         ${bundle}
         if (typeof globalThis.__agCsUiMain === 'function') {
           const baseCfg = ${JSON.stringify({ ...sanitizeConfigForPage(config), binding: SETTING_BINDING, codeHash })};
@@ -764,9 +792,11 @@ const REMOVE_EXPRESSION = `(() => {
   delete globalThis.__agCsEnsureStyle;
   delete globalThis.__agCsSidecarLogos;
   delete globalThis.__agCsWallpaperMeta;
+  delete globalThis.__agCsFontMeta;
   delete globalThis.__agCsOpenControlRoom;
   delete window.__agCsFileActionReply;
   delete window.__agCsWallpaperChunkReply;
+  delete window.__agCsFontChunkReply;
   delete window.__agCsUpdateActionReply;
   try {
     if (window.__agClaudeStyle && typeof window.__agClaudeStyle.destroy === 'function') {
@@ -789,9 +819,17 @@ const REMOVE_EXPRESSION = `(() => {
   delete globalThis.__agCsSidecarCore;
   delete globalThis.__agCsLocales;
   delete globalThis.__agCsThemeEngine;
+  delete globalThis.__agCsFontEngine;
   delete globalThis.__agCsFeatures;
   const root = document.documentElement;
   if (root) {
+    root.removeAttribute('data-ag-cs-ui');
+    root.removeAttribute('data-ag-cs-apple-accent');
+    root.removeAttribute('data-ag-apple-scrolled');
+    root.removeAttribute('data-ag-cs-fluid');
+    root.removeAttribute('data-ag-cs-radius');
+    root.removeAttribute('data-ag-cs-font');
+    root.removeAttribute('data-ag-cs-fw');
     root.removeAttribute('data-ag-cs-glass');
     root.removeAttribute('data-ag-cs-wp');
     root.removeAttribute('data-ag-cs-effort-accent');
@@ -819,7 +857,7 @@ const REMOVE_EXPRESSION = `(() => {
       }
     });
   const nodes = document.querySelectorAll(
-    'style#${STYLE_ID}, style#ag-claude-style-theme-vars, style#ag-token-hud-style, .ag-cs-wallpaper-host, .ag-cs-home-panel-seat, .ag-cs-ripple-host, .ag-cs-ripple-canvas, .ag-cs-crab, .ag-cs-inline-stats, .ag-cs-quota-ring, .ag-cs-context-ring, .ag-cs-ctx-popover, .ag-cs-effort-popover, .ag-cs-perf-backdrop, .ag-cs-smooth-caret, .ag-cs-turn-bar, .ag-cs-hud-top-bar, .ag-cs-hud-bottom-bar, .ag-cs-hud-rim-progress, .ag-cs-hud-footer-chip, .ag-cs-rewind-bar, .ag-cs-rewind-notice, .ag-cs-rewind-backdrop, .ag-cs-branch-btn, .ag-cs-edit-btn, .ag-cs-inline-edit, .ag-cs-file-menu, .ag-cs-file-submenu, .ag-cs-progress-card, .ag-cs-action-toast, .ag-cs-ext-header-bar, .ag-cs-ext-menu-btn, .ag-cs-ext-sidebar-sec, .ag-cs-ext-popover, .ag-cs-native-pin-btn, .ag-cs-ext-tooltip, .ag-cs-stage-bar, .ag-cs-stage-badge, .ag-cs-stage-meta-inline, #ag-cs-settings-sec, .ag-th-top-bar, .ag-th-bottom-bar, .ag-th-rim-progress, .ag-th-footer-chip, .ag-th-popover, .ag-th-turn-bar, .ag-th-reopen-pill'
+    'style#${STYLE_ID}, style#ag-claude-style-theme-vars, style#ag-claude-style-font-vars, style#ag-token-hud-style, .ag-cs-apple-seg-thumb, .ag-cs-wallpaper-host, .ag-cs-home-panel-seat, .ag-cs-ripple-host, .ag-cs-ripple-canvas, .ag-cs-crab, .ag-cs-inline-stats, .ag-cs-quota-ring, .ag-cs-context-ring, .ag-cs-ctx-popover, .ag-cs-effort-popover, .ag-cs-perf-backdrop, .ag-cs-smooth-caret, .ag-cs-turn-bar, .ag-cs-hud-top-bar, .ag-cs-hud-bottom-bar, .ag-cs-hud-rim-progress, .ag-cs-hud-footer-chip, .ag-cs-rewind-bar, .ag-cs-rewind-notice, .ag-cs-rewind-backdrop, .ag-cs-branch-btn, .ag-cs-edit-btn, .ag-cs-inline-edit, .ag-cs-file-menu, .ag-cs-file-submenu, .ag-cs-progress-card, .ag-cs-action-toast, .ag-cs-ext-header-bar, .ag-cs-ext-menu-btn, .ag-cs-ext-sidebar-sec, .ag-cs-ext-popover, .ag-cs-native-pin-btn, .ag-cs-ext-tooltip, .ag-cs-stage-bar, .ag-cs-stage-badge, .ag-cs-stage-meta-inline, #ag-cs-settings-sec, .ag-th-top-bar, .ag-th-bottom-bar, .ag-th-rim-progress, .ag-th-footer-chip, .ag-th-popover, .ag-th-turn-bar, .ag-th-reopen-pill'
   );
   nodes.forEach((n) => n.remove());
   return { removed: nodes.length };

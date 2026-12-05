@@ -12,6 +12,17 @@
   const CUSTOM_COLOR_KEYS = ['accent', 'canvas', 'sidebar', 'composer', 'bubble', 'fg', 'mutedFg', 'border'];
   const BASE_PRESET_IDS = ['obsidian', 'claude', 'nord', 'catppuccin', 'rosepine', 'tokyo', 'dracula', 'emerald'];
   const ALL_PALETTE_IDS = [...BASE_PRESET_IDS, 'custom', 'host'];
+  const APPLE_ACCENT_IDS = ['blue', 'purple', 'pink', 'orange', 'green', 'graphite'];
+
+  // Authentic macOS / iOS System Accent Colors (Light & Dark adaptive pairs)
+  const APPLE_ACCENTS = {
+    blue:     { light: '#007aff', dark: '#0a84ff', lightHover: '#0066d6', darkHover: '#409cff' },
+    purple:   { light: '#af52de', dark: '#bf5af2', lightHover: '#993dc8', darkHover: '#d384fa' },
+    pink:     { light: '#ff2d55', dark: '#ff375f', lightHover: '#e01b42', darkHover: '#ff6482' },
+    orange:   { light: '#ff9500', dark: '#ff9f0a', lightHover: '#e08200', darkHover: '#ffb340' },
+    green:    { light: '#28cd41', dark: '#30d158', lightHover: '#20b136', darkHover: '#5de07c' },
+    graphite: { light: '#8e8e93', dark: '#98989d', lightHover: '#74747a', darkHover: '#aeaeb2' },
+  };
 
   const PRESETS = {
     obsidian: {
@@ -254,6 +265,9 @@
   }
 
   function resolveEffectiveDark(cfg, hostIsDark) {
+    if (cfg && cfg.uiTheme === 'apple') {
+      return Boolean(hostIsDark);
+    }
     if (cfg && cfg.palette === 'custom') {
       const ct = normalizeCustomTheme(cfg.customTheme);
       if (ct.mode === 'dark') return true;
@@ -261,6 +275,201 @@
       if (ct.canvas) return relativeLuminance(ct.canvas) < 0.42;
     }
     return Boolean(hostIsDark);
+  }
+
+  function normalizeAppleAccent(raw) {
+    return typeof raw === 'string' && APPLE_ACCENTS[raw] ? raw : 'blue';
+  }
+
+  function buildAppleThemeCss(appleAccent, dark) {
+    const accentId = normalizeAppleAccent(appleAccent);
+    const pair = APPLE_ACCENTS[accentId];
+    const accent = dark ? pair.dark : pair.light;
+    const accentHover = dark ? pair.darkHover : pair.lightHover;
+    const primaryFg = relativeLuminance(accent) > 0.58 ? '#1d1d1f' : '#ffffff';
+
+    // Authentic Apple macOS/iOS Layered Material System (Light & Dark)
+    const canvas = dark ? '#161618' : '#f5f5f7';
+    const sidebar = dark ? '#1c1c1e' : '#ebebef';
+    const card = dark ? '#242426' : '#ffffff';
+    const secondary = dark ? '#2c2c2e' : '#e8e8ed';
+    const muted = dark ? '#1f1f22' : '#efeff4';
+    const composer = dark ? '#222225' : '#ffffff';
+    const fg = dark ? '#f5f5f7' : '#1d1d1f';
+    const secondaryFg = dark ? '#c7c7cc' : '#48484a';
+    const mutedFg = dark ? '#98989d' : '#6e6e73';
+    const placeholder = dark ? '#6c6c70' : '#8e8e93';
+    const border = dark ? 'rgba(255, 255, 255, 0.085)' : 'rgba(0, 0, 0, 0.075)';
+    const border2 = dark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(0, 0, 0, 0.11)';
+
+    // Translucent Material Hierarchy (heavier structural sidebar -> medium cards -> thicker floating glass popovers)
+    const sidebarMat = dark ? 'rgba(28, 28, 30, 0.78)' : 'rgba(235, 235, 240, 0.78)';
+    const surfaceMat = dark ? 'rgba(42, 42, 46, 0.74)' : 'rgba(255, 255, 255, 0.80)';
+    const composerMat = dark ? 'rgba(36, 36, 40, 0.76)' : 'rgba(255, 255, 255, 0.84)';
+    const popoverMat = dark ? 'rgba(38, 38, 42, 0.84)' : 'rgba(252, 252, 254, 0.86)';
+    const titlebarMat = dark ? 'rgba(22, 22, 24, 0.72)' : 'rgba(245, 245, 247, 0.76)';
+    const rimHighlight = dark ? 'rgba(255, 255, 255, 0.13)' : 'rgba(255, 255, 255, 0.96)';
+    const rimSubtle = dark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.85)';
+
+    // User bubble: tinted Apple glass
+    const bubble = dark
+      ? mixHex('#2c2c30', accent, accentId === 'graphite' ? 0.16 : 0.24)
+      : mixHex('#ffffff', accent, accentId === 'graphite' ? 0.10 : 0.13);
+    const bubbleBorder = dark
+      ? rgbaStr(accent, accentId === 'graphite' ? 0.26 : 0.34)
+      : rgbaStr(accent, accentId === 'graphite' ? 0.18 : 0.22);
+
+    const link = dark ? mixHex(accent, '#ffffff', 0.22) : mixHex(accent, '#000000', 0.12);
+    const scrim = dark ? 'rgba(0, 0, 0, 0.56)' : 'rgba(29, 29, 31, 0.24)';
+    const panelBg = surfaceMat;
+    const tileBg = dark ? 'rgba(58, 58, 62, 0.62)' : 'rgba(242, 242, 247, 0.86)';
+    const pillBg = dark ? 'rgba(48, 48, 52, 0.68)' : 'rgba(255, 255, 255, 0.78)';
+    const tabActive = dark ? 'rgba(255, 255, 255, 0.16)' : '#ffffff';
+
+    const effortLow = dark ? mixHex(accent, '#161618', 0.18) : mixHex(accent, '#ffffff', 0.18);
+    const effortMed = accent;
+    const effortHigh = dark ? mixHex(accent, '#ffffff', 0.20) : mixHex(accent, '#000000', 0.14);
+    const effortXHigh = dark ? mixHex(accent, '#ffffff', 0.38) : mixHex(accent, '#000000', 0.28);
+    const rippleWave = dark ? mixHex(accent, '#ffffff', 0.22) : accent;
+
+    const modeName = dark ? 'dark' : 'light';
+    const bodySelectors = dark
+      ? [
+          `html[data-ag-cs-style][data-ag-cs-ui="apple"][data-ag-cs-theme="dark"]`,
+          `html[data-ag-cs-style][data-ag-cs-ui="apple"] > body.theme-dark`,
+          `html[data-ag-cs-style][data-ag-cs-ui="apple"] > body.dark`,
+          `html[data-ag-cs-style][data-ag-cs-ui="apple"]`,
+        ]
+      : [
+          `html[data-ag-cs-style][data-ag-cs-ui="apple"][data-ag-cs-theme="light"]`,
+          `html[data-ag-cs-style][data-ag-cs-ui="apple"] > body.theme-light`,
+          `html[data-ag-cs-style][data-ag-cs-ui="apple"] > body.light-theme`,
+          `html[data-ag-cs-style][data-ag-cs-ui="apple"] > body.light`,
+          `html[data-ag-cs-style][data-ag-cs-ui="apple"]`,
+        ];
+
+    return `${bodySelectors.join(',\n')} {
+  color-scheme: ${modeName} !important;
+
+  /* Apple Design System Material Tokens */
+  --ag-apple-accent: ${accent};
+  --ag-apple-accent-hover: ${accentHover};
+  --ag-apple-accent-fg: ${primaryFg};
+  --ag-apple-accent-soft: ${rgbaStr(accent, dark ? 0.20 : 0.12)};
+  --ag-apple-accent-ring: ${rgbaStr(accent, dark ? 0.36 : 0.26)};
+  --ag-apple-canvas: ${canvas};
+  --ag-apple-sidebar-mat: ${sidebarMat};
+  --ag-apple-surface-mat: ${surfaceMat};
+  --ag-apple-composer-mat: ${composerMat};
+  --ag-apple-popover-mat: ${popoverMat};
+  --ag-apple-titlebar-mat: ${titlebarMat};
+  --ag-apple-rim-highlight: ${rimHighlight};
+  --ag-apple-rim-subtle: ${rimSubtle};
+  --ag-apple-hairline: ${border};
+  --ag-apple-hairline-strong: ${border2};
+  --ag-apple-bubble-bg: ${bubble};
+  --ag-apple-bubble-border: ${bubbleBorder};
+  --ag-apple-elev-sm: ${dark ? '0 4px 16px rgba(0, 0, 0, 0.32), 0 1px 3px rgba(0, 0, 0, 0.22)' : '0 4px 14px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04)'};
+  --ag-apple-elev-md: ${dark ? '0 14px 36px rgba(0, 0, 0, 0.44), 0 3px 10px rgba(0, 0, 0, 0.26)' : '0 12px 32px rgba(0, 0, 0, 0.09), 0 2px 6px rgba(0, 0, 0, 0.04)'};
+  --ag-apple-elev-lg: ${dark ? '0 24px 56px rgba(0, 0, 0, 0.54), 0 6px 16px rgba(0, 0, 0, 0.30)' : '0 22px 48px rgba(0, 0, 0, 0.13), 0 4px 12px rgba(0, 0, 0, 0.06)'};
+
+  /* Core Host & Shell Tokens */
+  --background: ${canvas} !important;
+  --content: ${canvas} !important;
+  --shell: ${canvas} !important;
+  --body-background: ${canvas} !important;
+  --foreground: ${fg} !important;
+
+  --sidebar: ${sidebar} !important;
+  --sidebar-secondary: ${secondary} !important;
+  --sidebar-muted: ${muted} !important;
+
+  --card: ${card} !important;
+  --card-border: ${border2} !important;
+  --border: ${border} !important;
+  --glass: ${surfaceMat} !important;
+  --glass-border: ${border2} !important;
+
+  --secondary: ${secondary} !important;
+  --secondary-foreground: ${secondaryFg} !important;
+  --muted: ${muted} !important;
+  --muted-foreground: ${mutedFg} !important;
+  --placeholder: ${placeholder} !important;
+
+  --primary: ${accent} !important;
+  --primary-foreground: ${primaryFg} !important;
+  --link: ${link} !important;
+  --error: ${dark ? '#ff453a' : '#ff3b30'} !important;
+  --warning: ${dark ? '#ff9f0a' : '#ff9500'} !important;
+  --success: ${dark ? '#30d158' : '#34c759'} !important;
+  --code-foreground: ${fg} !important;
+  --home-glow: transparent !important;
+  --scrim: ${scrim} !important;
+  --glass-highlight: ${rimSubtle} !important;
+
+  --onyx-frame: ${composer} !important;
+  --onyx-well: ${muted} !important;
+  --onyx-raised: ${card} !important;
+  --onyx-selected: ${rgbaStr(accent, dark ? 0.22 : 0.14)} !important;
+  --onyx-key: ${dark ? '#3a3a3c' : '#ffffff'} !important;
+
+  --fg-cursor: ${accent} !important;
+  --ag-user-bubble: ${bubble};
+  --ag-composer-border: ${border2};
+  --ag-composer-border-focus: ${rgbaStr(accent, 0.55)};
+  --ag-accent-fill: ${accent};
+  --ag-accent-fill-hover: ${accentHover};
+  --ag-focus: ${rgbaStr(accent, 0.58)};
+  --ag-selection: ${rgbaStr(accent, dark ? 0.30 : 0.22)};
+  --ag-scroll-thumb: ${dark ? 'rgba(255, 255, 255, 0.22)' : 'rgba(0, 0, 0, 0.20)'};
+  --ag-scroll-thumb-active: ${dark ? 'rgba(255, 255, 255, 0.42)' : 'rgba(0, 0, 0, 0.38)'};
+  --ag-sidebar-text: ${secondaryFg};
+  --ag-sidebar-text-strong: ${fg};
+  --ag-sidebar-label: ${mutedFg};
+
+  --focus-ring-color: ${rgbaStr(accent, 0.52)} !important;
+  --focus-ring-offset-color: ${canvas} !important;
+  --bg-selection: ${rgbaStr(accent, dark ? 0.30 : 0.22)} !important;
+
+  --ag-cs-canvas: ${canvas};
+  --ag-cs-sidebar: ${sidebar};
+  --ag-cs-composer-bg: ${composer};
+  --ag-cs-panel-bg: ${panelBg};
+  --ag-cs-tile-bg: ${tileBg};
+  --ag-cs-tile-border: ${border};
+  --ag-cs-pill-bg: ${pillBg};
+  --ag-cs-pill-border: ${border2};
+  --ag-cs-tab-active: ${tabActive};
+  --ag-cs-bubble: ${bubble};
+  --ag-cs-border-1: ${border};
+  --ag-cs-border-2: ${border2};
+  --ag-cs-hover-wash: ${dark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.05)'};
+  --ag-cs-focus-ring: ${rgbaStr(accent, 0.58)};
+  --ag-cs-focus-halo: ${rgbaStr(accent, dark ? 0.26 : 0.18)};
+  --ag-cs-composer-shadow: ${dark ? '0 14px 36px rgba(0, 0, 0, 0.44), 0 2px 8px rgba(0, 0, 0, 0.26)' : '0 12px 30px rgba(0, 0, 0, 0.08), 0 2px 6px rgba(0, 0, 0, 0.04)'};
+  --ag-cs-accent: ${accent};
+  --ag-cs-data-ink: ${accent};
+  --ag-cs-heat-empty: ${dark ? 'rgba(255, 255, 255, 0.09)' : 'rgba(0, 0, 0, 0.07)'};
+  --ag-cs-ripple-ink: ${mutedFg};
+  --ag-cs-ripple-wave: ${rippleWave};
+  --ag-cs-effort-low: ${effortLow};
+  --ag-cs-effort-med: ${effortMed};
+  --ag-cs-effort-high: ${effortHigh};
+  --ag-cs-effort-xhigh: ${effortXHigh};
+  --ag-cs-tip-bg: ${dark ? 'rgba(44, 44, 48, 0.94)' : 'rgba(29, 29, 31, 0.92)'};
+  --ag-cs-tip-fg: #f5f5f7;
+  --ag-cs-scroll: ${dark ? 'rgba(255, 255, 255, 0.22)' : 'rgba(0, 0, 0, 0.20)'};
+  --ag-cs-scroll-hover: ${dark ? 'rgba(255, 255, 255, 0.42)' : 'rgba(0, 0, 0, 0.38)'};
+
+  --vscode-editor-background: ${canvas} !important;
+  --vscode-editorGutter-background: ${canvas} !important;
+  --vscode-sideBar-background: ${sidebar} !important;
+  --vscode-panel-background: ${canvas} !important;
+  --vscode-titleBar-activeBackground: ${canvas} !important;
+  --vscode-button-background: ${accent} !important;
+  --vscode-button-hoverBackground: ${accentHover} !important;
+  --vscode-textLink-foreground: ${link} !important;
+}`;
   }
 
   function resolveCoreTokens(palette, customTheme, dark) {
@@ -426,9 +635,12 @@
 
   function syncThemeStyle(doc, cfg, hostIsDark) {
     if (!doc) return '';
+    const isApple = Boolean(cfg && cfg.uiTheme === 'apple');
     const palette = cfg && typeof cfg.palette === 'string' ? cfg.palette : 'obsidian';
     const dark = resolveEffectiveDark(cfg, hostIsDark);
-    const css = buildThemeCss(palette, cfg?.customTheme, dark);
+    const css = isApple
+      ? buildAppleThemeCss(cfg?.appleAccent, dark)
+      : buildThemeCss(palette, cfg?.customTheme, dark);
     if (!css) {
       removeThemeStyle(doc);
       return '';
@@ -452,6 +664,8 @@
     CUSTOM_COLOR_KEYS,
     BASE_PRESET_IDS,
     ALL_PALETTE_IDS,
+    APPLE_ACCENT_IDS,
+    APPLE_ACCENTS,
     PRESETS,
     isValidHexColor,
     hexToRgb,
@@ -460,9 +674,11 @@
     rgbaStr,
     relativeLuminance,
     normalizeCustomTheme,
+    normalizeAppleAccent,
     resolveEffectiveDark,
     resolveCoreTokens,
     buildThemeCss,
+    buildAppleThemeCss,
     syncThemeStyle,
     removeThemeStyle,
   };

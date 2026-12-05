@@ -169,6 +169,7 @@ function stageTempRuntimeDir() {
     'cdp.js',
     'inject.js',
     'wallpaper-server.js',
+    'font-server.js',
     'style.css',
     'config.example.json',
     ...cdp.RUNTIME_PARTS,

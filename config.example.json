@@ -1,7 +1,13 @@
 {
   "language": "zh-CN",
+  "uiTheme": "classic",
+  "appleAccent": "blue",
   "palette": "obsidian",
   "customTheme": {},
+  "fontPreset": "default",
+  "fontCustomName": "",
+  "fontFile": "",
+  "fontWeight": "normal",
   "glassEffect": true,
   "wpMode": "off",
   "wpFile": "",
