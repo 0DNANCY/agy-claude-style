@@ -6,9 +6,12 @@
       tabControl: '⚙ 控制室', tabDashboard: '📊 用量看板', tabRemote: '🌐 代理与远程',
       connected: (p, n) => `CDP :${p} · ${n} 目标`,
       waitingPort: '等待 CDP', disconnected: '未连接',
-      btnReinject: '✦ 立即应用并刷新', btnRemove: '还原原生界面', btnReset: '↺ 恢复全部默认设置', btnResetConfirm: '确认还原全部设置？', btnRefresh: '刷新连接状态',
-      btnRelaunch: '立即重启启用', relaunching: '正在重启 Antigravity…',
-      confirmRelaunch: '确认任务已完成、编辑已保存，再重启 Antigravity。',
+      btnReinject: '✦ 立即应用并刷新', btnRemove: '还原原生界面', btnReset: '↺ 恢复全部默认设置', btnResetConfirm: '确认还原全部设置？', btnRefresh: '刷新连接状态', btnMoreTitle: '更多操作',
+      btnRelaunch: '立即重启启用', relaunching: '正在重启 Antigravity…', confirmRelaunch: '确认任务已完成、编辑已保存，再重启 Antigravity。', statusChecking: '检查中', metaLoading: '加载中…', statusErr: '错误',
+      savedConfigToast: '已保存配置', saveRejectToast: (d) => `配置校验失败: ${d}`,
+      proxyReasonNoArg: '当前 Antigravity 进程冷启动未携带独立代理参数',
+      proxyReasonMismatch: (active, cfg) => `当前生效代理 (${active}) 与配置 (${cfg}) 不一致`,
+      proxyReasonHttp1: '已勾选强制 HTTP/1.1，但当前进程尚未注入 GODEBUG=http2client=0',
       catTheme: '🎨 主题', catWallpaper: '🎬 壁纸', catInteraction: '🎛 交互', catTelemetry: '📊 HUD', catPowertools: '⚡ 效率',
       wpParamsTitle: '壁纸与波纹参数',
       wpOffHint: '开启「全局窗口背景」或「仅欢迎首页」并选择媒体后，即可精细调节壁纸与波纹透明度。',
@@ -163,9 +166,12 @@
       tabControl: '⚙ Studio', tabDashboard: '📊 Dashboard', tabRemote: '🌐 Proxy & SSH',
       connected: (p, n) => `CDP :${p} · ${n} targets`,
       waitingPort: 'Waiting for CDP', disconnected: 'Disconnected',
-      btnReinject: 'Apply & Refresh Now', btnRemove: 'Restore Native UI', btnReset: '↺ Reset All Settings', btnResetConfirm: 'Click Again to Reset All', btnRefresh: 'Refresh Connection',
-      btnRelaunch: 'Relaunch Now', relaunching: 'Relaunching Antigravity…',
-      confirmRelaunch: 'Restart Antigravity after tasks finish and edits are saved?',
+      btnReinject: 'Apply & Refresh Now', btnRemove: 'Restore Native UI', btnReset: '↺ Reset All Settings', btnResetConfirm: 'Click Again to Reset All', btnRefresh: 'Refresh Connection', btnMoreTitle: 'More actions',
+      btnRelaunch: 'Relaunch Now', relaunching: 'Relaunching Antigravity…', confirmRelaunch: 'Restart Antigravity after tasks finish and edits are saved?', statusChecking: 'Checking', metaLoading: 'Loading…', statusErr: 'Error',
+      savedConfigToast: 'Settings saved', saveRejectToast: (d) => `Validation failed: ${d}`,
+      proxyReasonNoArg: 'Cold-started Antigravity process does not have standalone proxy env flags',
+      proxyReasonMismatch: (active, cfg) => `Active process proxy (${active}) differs from configured (${cfg})`,
+      proxyReasonHttp1: 'Force HTTP/1.1 is enabled, but GODEBUG=http2client=0 is not injected in this process yet',
       catTheme: '🎨 Theme', catWallpaper: '🎬 Wallpaper', catInteraction: '🎛 Input', catTelemetry: '📊 HUD', catPowertools: '⚡ Tools',
       wpParamsTitle: 'Wallpaper & Ripple Tuning',
       wpOffHint: 'Select Global Window or Home Only above to fine-tune wallpaper opacity, blur, and ripple strength.',
@@ -669,9 +675,20 @@
       strip.style.display = chips.length > 0 ? 'flex' : 'none';
     }
 
+    function formatProxyReason(raw, t) {
+      const s = String(raw || '');
+      if (!s) return '';
+      if (s === I18N['zh-CN'].proxyReasonNoArg) return t.proxyReasonNoArg;
+      if (s === I18N['zh-CN'].proxyReasonHttp1) return t.proxyReasonHttp1;
+      const m = /^当前生效代理 \(([^)]+)\) 与配置 \(([^)]+)\) 不一致$/.exec(s);
+      if (m) return t.proxyReasonMismatch(m[1], m[2]);
+      return s;
+    }
+
     function renderStaticChrome() {
       const t = getT();
       const lastStatus = app.getLastStatus();
+      document.documentElement.lang = (app.getConfig().language === 'en' ? 'en' : 'zh-CN');
       document.getElementById('tab-control').textContent = t.tabControl;
       document.getElementById('tab-dashboard').textContent = t.tabDashboard;
       document.getElementById('tab-remote').textContent = t.tabRemote;
@@ -680,6 +697,8 @@
         reinjectBtn.textContent = '↻';
         reinjectBtn.title = t.btnReinject;
       }
+      const moreMenuBtn = document.getElementById('btn-more-menu');
+      if (moreMenuBtn) moreMenuBtn.title = t.btnMoreTitle;
       document.getElementById('btn-remove').textContent = t.btnRemove;
       const resetBtn = document.getElementById('btn-reset');
       if (resetBtn) {
@@ -731,7 +750,7 @@
           proxyBanner.classList.toggle('show', showProxyCold);
           if (showProxyCold) {
             document.getElementById('proxy-cold-title').textContent = t.proxyColdTitle;
-            document.getElementById('proxy-cold-desc').textContent = pr.reason || '';
+            document.getElementById('proxy-cold-desc').textContent = formatProxyReason(pr.reason, t);
             document.getElementById('btn-proxy-cold-relaunch').textContent = t.proxyColdRelaunch;
           }
         }
@@ -747,6 +766,14 @@
         renderCompanions(lastStatus, t);
         renderUpdateSection(lastStatus.update || latestUpdateState, t);
       } else {
+        const stText = document.getElementById('status-text');
+        const metaEl = document.getElementById('meta-line');
+        if (stText && (stText.textContent === I18N['zh-CN'].statusChecking || stText.textContent === I18N.en.statusChecking)) {
+          stText.textContent = t.statusChecking;
+        }
+        if (metaEl && (metaEl.textContent === I18N['zh-CN'].metaLoading || metaEl.textContent === I18N.en.metaLoading)) {
+          metaEl.textContent = t.metaLoading;
+        }
         renderUpdateSection(latestUpdateState, t);
       }
     }

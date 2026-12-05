@@ -397,9 +397,11 @@
           }
           controlTab.renderStaticChrome();
           controlTab.renderForm(currentConfig);
+          dashboardTab.syncLocale();
           remoteTab.syncForm(currentConfig, { force: true });
           petStage?.syncConfig(currentConfig);
-          showToast(data.ok ? '已保存配置' : `配置校验失败: ${(data.rejected || [data.error || res.status]).join(',')}`);
+          const t = controlTab.getT();
+          showToast(data.ok ? t.savedConfigToast : t.saveRejectToast((data.rejected || [data.error || res.status]).join(',')));
           return Boolean(data.ok);
         } catch (err) {
           showToast(controlTab.getT().saveErrToast(err.message));
@@ -427,13 +429,14 @@
             controlTab.renderForm(currentConfig);
             lastRenderedConfigJson = nextCfgJson;
           }
+          dashboardTab.syncLocale();
           remoteTab.syncForm(currentConfig, { preserveDirty: preserveInteractive });
           petStage?.syncConfig(currentConfig);
           if (st.pendingNav) {
             navigateToTarget(st.pendingNav);
           }
         } catch (err) {
-          document.getElementById('status-text').textContent = 'Error';
+          document.getElementById('status-text').textContent = controlTab.getT().statusErr || 'Error';
           document.getElementById('meta-line').textContent = err.message;
         }
       },
@@ -507,6 +510,8 @@
     }
 
     controlTab.renderStaticChrome();
+    dashboardTab.syncLocale();
+    remoteTab.syncLocale(currentConfig);
     let wasPanelVisible = app.isPanelVisible();
     if (wasPanelVisible) {
       app.refreshStatus();

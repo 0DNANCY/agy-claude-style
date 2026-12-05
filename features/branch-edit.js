@@ -394,7 +394,7 @@
     }
   }
 
-  function showToast(msg, isErr = false) {
+  function showToast(msg, isErr = false, ui = null) {
     let toast = document.querySelector('.ag-cs-action-toast');
     if (!toast) {
       toast = document.createElement('div');
@@ -412,16 +412,23 @@
     toast.appendChild(textSpan);
 
     if (isErr) {
+      const htmlLang = String(document.documentElement?.getAttribute?.('data-ag-cs-lang') || 'zh-CN');
+      const isZh = htmlLang.startsWith('zh') || htmlLang === 'yue';
+      const copyText = ui?.toastCopy || (isZh ? '复制' : 'Copy');
+      const copiedText = ui?.toastCopied || (isZh ? '已复制 ✓' : 'Copied ✓');
+      const copyFailedText = ui?.toastCopyFailed || (isZh ? '复制失败' : 'Copy failed');
+      const closeText = ui?.toastClose || (isZh ? '关闭' : 'Close');
+
       const copyBtn = document.createElement('button');
       copyBtn.type = 'button';
       copyBtn.className = 'ag-cs-toast-btn';
-      copyBtn.textContent = '复制';
+      copyBtn.textContent = copyText;
       copyBtn.addEventListener('click', (ev) => {
         ev.stopPropagation();
         copyTextFallback(String(msg || '')).then((ok) => {
-          copyBtn.textContent = ok ? '已复制 ✓' : '复制失败';
+          copyBtn.textContent = ok ? copiedText : copyFailedText;
           setTimeout(() => {
-            if (copyBtn.isConnected) copyBtn.textContent = '复制';
+            if (copyBtn.isConnected) copyBtn.textContent = copyText;
           }, 1400);
         });
       });
@@ -429,7 +436,7 @@
       const closeBtn = document.createElement('button');
       closeBtn.type = 'button';
       closeBtn.className = 'ag-cs-toast-btn ag-cs-toast-close';
-      closeBtn.setAttribute('aria-label', '关闭');
+      closeBtn.setAttribute('aria-label', closeText);
       closeBtn.textContent = '×';
       closeBtn.addEventListener('click', (ev) => {
         ev.stopPropagation();
@@ -469,7 +476,7 @@
       const ui = ctx.getUi ? ctx.getUi() : {};
       const { svc, router, cascadeId } = findHostApis(respEl);
       if (!svc || typeof svc.forkConversation !== 'function' || !cascadeId) {
-        showToast(ui.branchUnavailable || '当前客户端未暴露原生分支会话接口', true);
+        showToast(ui.branchUnavailable || '当前客户端未暴露原生分支会话接口', true, ui);
         return false;
       }
       let stepIndex = extractStepIndexFromFiber(respEl);
@@ -547,12 +554,13 @@
             isZh
               ? '无法创建分支：该会话曾调用过子智能体 / Swarm，Antigravity 后端暂不支持分支此类对话'
               : 'Cannot fork: Antigravity backend does not support forking conversations that invoked subagents',
-            true
+            true,
+            ui
           );
           return false;
         }
         const detail = err?.rawMessage || err?.message || String(err);
-        showToast(`${ui.branchFailed || '分支会话失败'}: ${detail}`, true);
+        showToast(`${ui.branchFailed || '分支会话失败'}: ${detail}`, true, ui);
         return false;
       }
     }
@@ -644,7 +652,7 @@
           showToast(reverted ? (ui.editSent || '已原位修改并重发') : (ui.editFilled || '已填入输入框并发送'));
         } catch (err) {
           sendBtn.disabled = false;
-          showToast(`${ui.editFailed || '消息编辑失败'}: ${err?.message || err}`, true);
+          showToast(`${ui.editFailed || '消息编辑失败'}: ${err?.message || err}`, true, ui);
         }
       };
 
