@@ -555,3 +555,146 @@ test('Swarm sidecar translator translates chrome, <select><option>, dynamic rule
     globalThis.MutationObserver = prevMO;
   }
 });
+
+test('createDomTranslator protects AI output, streaming thinking spans, review/diff lines, and comments while keeping nested UI buttons translated', () => {
+  const { doc, body, makeEl, NodeFilter, MutationObserver, emitMutation } = createMiniDom();
+  const prevNF = globalThis.NodeFilter;
+  const prevMO = globalThis.MutationObserver;
+  globalThis.NodeFilter = NodeFilter;
+  globalThis.MutationObserver = MutationObserver;
+
+  try {
+    // 1. Streaming AI thinking block (.cursor-edit + [data-markdown-root] word spans)
+    const thinkingWrap = makeEl('div', { className: 'cursor-edit group relative' });
+    const thinkingMd = makeEl('div', { attrs: { 'data-markdown-root': '' }, className: 'md-divider-spacing' });
+    const thinkP = makeEl('p');
+    const thinkWord1 = makeEl('span', { text: 'Settings' });
+    const thinkWord2 = makeEl('span', { text: 'Review' });
+    thinkP.append(thinkWord1, thinkWord2);
+    thinkingMd.append(thinkP);
+    thinkingWrap.append(thinkingMd);
+
+    // 2. AI progress update, step plan item, ask-question option inside button, and quoted message button
+    const progressUpdate = makeEl('div', { attrs: { 'data-testid': 'progress-update-response-text' } });
+    const progressText = makeEl('p', { text: 'Settings' });
+    progressUpdate.append(progressText);
+
+    const stepPlanItem = makeEl('li', { attrs: { 'data-testid': 'step-plan-item' } });
+    const stepPlanText = makeEl('span', { text: 'Appearance' });
+    stepPlanItem.append(stepPlanText);
+
+    const askOptBtn = makeEl('button');
+    const askOptText = makeEl('div', { attrs: { 'data-testid': 'ask-question-option-text' }, text: 'Settings' });
+    askOptBtn.append(askOptText);
+
+    const quoteBtn = makeEl('button', { attrs: { 'data-testid': 'session-message-quote-block' } });
+    const quoteSpan = makeEl('span', { text: 'Settings' });
+    quoteBtn.append(quoteSpan);
+
+    // 3. Review / Artifact view ([data-testid="commentable-content"]), comments, and file title inside button
+    const reviewDoc = makeEl('div', { attrs: { 'data-testid': 'commentable-content' } });
+    const reviewHeading = makeEl('h2', { text: 'Settings' });
+    const reviewCopyBtn = makeEl('button', { text: 'Copy code' });
+    const commentText = makeEl('div', { attrs: { 'data-testid': 'comment-card-text' }, text: 'Appearance' });
+    const commentDelBtn = makeEl('button', { text: 'Delete' });
+    const fileToggleBtn = makeEl('button', { attrs: { 'data-testid': 'file-diff-accordion-toggle' } });
+    const fileTitleSpan = makeEl('span', { attrs: { 'data-testid': 'file-title-name' }, text: 'Settings' });
+    fileToggleBtn.append(fileTitleSpan);
+    reviewDoc.append(reviewHeading, reviewCopyBtn, commentText, commentDelBtn, fileToggleBtn);
+
+    // 4. Shiki diff line (.code-line + data-diff-type) with nested comment button
+    const diffLine = makeEl('div', { className: 'w-1/2 code-line group', attrs: { 'data-diff-type': 'added' } });
+    const diffToken = makeEl('span', { text: 'Settings' });
+    const gutterBtn = makeEl('button', { attrs: { 'data-testid': 'gutter-comment-button', 'aria-label': 'Copy code' } });
+    diffLine.append(diffToken, gutterBtn);
+
+    body.append(thinkingWrap, progressUpdate, stepPlanItem, askOptBtn, quoteBtn, reviewDoc, diffLine);
+
+    const translator = i18nCore.createDomTranslator(i18nLocales.resolveLocaleBundle);
+    translator.setLanguage('zh-CN', doc);
+
+    assert.equal(thinkWord1.textContent, 'Settings');
+    assert.equal(thinkWord2.textContent, 'Review');
+    assert.equal(progressText.textContent, 'Settings');
+    assert.equal(stepPlanText.textContent, 'Appearance');
+    assert.equal(askOptText.textContent, 'Settings');
+    assert.equal(quoteSpan.textContent, 'Settings');
+    assert.equal(reviewHeading.textContent, 'Settings');
+    assert.equal(commentText.textContent, 'Appearance');
+    assert.equal(fileTitleSpan.textContent, 'Settings');
+    assert.equal(diffToken.textContent, 'Settings');
+
+    // Nested UI controls inside review/diff containers must still be translated
+    assert.equal(reviewCopyBtn.textContent, '复制代码');
+    assert.equal(commentDelBtn.textContent, '删除');
+    assert.equal(gutterBtn.getAttribute('aria-label'), '复制代码');
+
+    // Dynamic streaming spans appended during generation or review must also remain verbatim
+    const streamedWord = makeEl('span', { text: 'General' });
+    thinkP.append(streamedWord);
+    const streamedDiffTok = makeEl('span', { text: 'Appearance' });
+    diffLine.append(streamedDiffTok);
+    emitMutation([
+      { type: 'childList', target: thinkP, addedNodes: [streamedWord] },
+      { type: 'childList', target: diffLine, addedNodes: [streamedDiffTok] },
+    ]);
+    assert.equal(streamedWord.textContent, 'General');
+    assert.equal(streamedDiffTok.textContent, 'Appearance');
+
+    translator.destroy();
+  } finally {
+    globalThis.NodeFilter = prevNF;
+    globalThis.MutationObserver = prevMO;
+  }
+});
+
+test('createDomTranslator localizes Cloud Credentials UI across locales while protecting credential names, pills, and hosts', () => {
+  const { doc, body, makeEl, NodeFilter, MutationObserver } = createMiniDom();
+  const prevNF = globalThis.NodeFilter;
+  const prevMO = globalThis.MutationObserver;
+  globalThis.NodeFilter = NodeFilter;
+  globalThis.MutationObserver = MutationObserver;
+
+  try {
+    const sec = makeEl('section');
+    const title = makeEl('h2', { text: 'Credentials' });
+    const desc = makeEl('p', { text: 'Configure global network secrets and environment variables for your cloud environments.' });
+    const netTitle = makeEl('h3', { text: 'Network secrets' });
+    const envTitle = makeEl('h3', { text: 'Environment variables' });
+    const addSecretBtn = makeEl('button', { text: '+ Add secret' });
+    const addVarBtn = makeEl('button', { text: '+ Add variable' });
+    const authPill = makeEl('span', { attrs: { 'data-testid': 'credential-auth-pill' }, text: 'Global' });
+    const pluginPill = makeEl('span', { attrs: { 'data-testid': 'credential-plugin-pill' }, text: 'Plugin: Settings' });
+    const hostChips = makeEl('div', { attrs: { 'data-testid': 'credential-host-chips' }, text: 'api.github.com' });
+    const cardHosts = makeEl('div', { attrs: { 'data-testid': 'chat-credential-card-hosts' }, text: 'Global' });
+    sec.append(title, desc, netTitle, envTitle, addSecretBtn, addVarBtn, authPill, pluginPill, hostChips, cardHosts);
+    body.append(sec);
+
+    const translator = i18nCore.createDomTranslator(i18nLocales.resolveLocaleBundle);
+    translator.setLanguage('zh-CN', doc);
+    assert.equal(title.textContent, '凭证');
+    assert.equal(desc.textContent, '为你的云端环境配置全局网络密钥和环境变量。');
+    assert.equal(netTitle.textContent, '网络密钥');
+    assert.equal(envTitle.textContent, '环境变量');
+    assert.equal(addSecretBtn.textContent, '+ 添加密钥');
+    assert.equal(addVarBtn.textContent, '+ 添加变量');
+    assert.equal(authPill.textContent, 'Global');
+    assert.equal(pluginPill.textContent, 'Plugin: Settings');
+    assert.equal(hostChips.textContent, 'api.github.com');
+    assert.equal(cardHosts.textContent, 'Global');
+
+    translator.setLanguage('ja', doc);
+    assert.equal(title.textContent, '認証情報');
+    assert.equal(netTitle.textContent, 'ネットワークシークレット');
+    assert.equal(envTitle.textContent, '環境変数');
+
+    translator.setLanguage('en', doc);
+    assert.equal(title.textContent, 'Credentials');
+    assert.equal(desc.textContent, 'Configure global network secrets and environment variables for your cloud environments.');
+
+    translator.destroy();
+  } finally {
+    globalThis.NodeFilter = prevNF;
+    globalThis.MutationObserver = prevMO;
+  }
+});
