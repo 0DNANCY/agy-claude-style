@@ -2002,4 +2002,70 @@ test('sidebar-polish: tags tree hierarchy, links active parent, folds empty proj
   assert.equal(navCustom.hasAttribute('data-ag-cs-sb-nav-active'), false);
 });
 
+test('panel i18n: control-tab, dashboard-tab, remote-tab, and index.html provide full en parity without CJK leakage', () => {
+  const vm = require('node:vm');
+
+  function assertLocaleParity(dict, name, allowCjkPaths = new Set()) {
+    const zh = dict['zh-CN'];
+    const en = dict.en;
+    assert.ok(zh && en, `${name} must define both zh-CN and en`);
+
+    function walk(zObj, eObj, prefix) {
+      assert.deepEqual(
+        Object.keys(eObj).sort(),
+        Object.keys(zObj).sort(),
+        `${name} en/zh-CN key mismatch at ${prefix || 'root'}`
+      );
+      for (const k of Object.keys(zObj)) {
+        const p = prefix ? `${prefix}.${k}` : k;
+        const zv = zObj[k];
+        const ev = eObj[k];
+        if (typeof zv === 'function') {
+          assert.equal(typeof ev, 'function', `Expected function at ${name}.${p}`);
+          const rendered = String(ev('sample', 2, '3', '4', '5'));
+          assert.ok(rendered.length > 0, `Empty function output at ${name}.${p}`);
+          assert.equal(/[\u4e00-\u9fff]/.test(rendered), false, `CJK leaked in ${name}.en.${p}(): ${rendered}`);
+        } else if (Array.isArray(zv)) {
+          assert.ok(Array.isArray(ev), `Expected array at ${name}.${p}`);
+          if (!allowCjkPaths.has(p)) {
+            const flat = JSON.stringify(ev);
+            assert.equal(/[\u4e00-\u9fff]/.test(flat), false, `CJK leaked in ${name}.en.${p}: ${flat}`);
+          }
+        } else if (zv && typeof zv === 'object') {
+          assert.ok(ev && typeof ev === 'object' && !Array.isArray(ev), `Expected object at ${name}.${p}`);
+          walk(zv, ev, p);
+        } else {
+          assert.equal(typeof ev, 'string', `Expected string at ${name}.${p}`);
+          assert.ok(ev.length > 0, `Empty string at ${name}.en.${p}`);
+          if (!allowCjkPaths.has(p)) {
+            assert.equal(/[\u4e00-\u9fff]/.test(ev), false, `CJK leaked in ${name}.en.${p}: ${ev}`);
+          }
+        }
+      }
+    }
+
+    walk(zh, en, '');
+  }
+
+  const ctSrc = fs.readFileSync(new URL('../sidecars/panel/ui/control-tab.js', import.meta.url), 'utf8');
+  const ctBox = { window: {} };
+  vm.runInNewContext(ctSrc, ctBox);
+  assertLocaleParity(ctBox.window.AGYPanelControlSchema.I18N, 'control-tab', new Set(['options.language']));
+
+  const dtSrc = fs.readFileSync(new URL('../sidecars/panel/ui/dashboard-tab.js', import.meta.url), 'utf8');
+  const dtBox = { window: {} };
+  vm.runInNewContext(dtSrc, dtBox);
+  assertLocaleParity(dtBox.window.AGYPanelDashboardI18N, 'dashboard-tab');
+
+  const rtSrc = fs.readFileSync(new URL('../sidecars/panel/ui/remote-tab.js', import.meta.url), 'utf8');
+  const rtBox = { window: {} };
+  vm.runInNewContext(rtSrc, rtBox);
+  assertLocaleParity(rtBox.window.AGYPanelRemoteI18N, 'remote-tab');
+
+  const htmlSrc = fs.readFileSync(new URL('../sidecars/panel/index.html', import.meta.url), 'utf8');
+  const scripts = Array.from(htmlSrc.matchAll(/<script>([\s\S]*?)<\/script>/g)).map((m) => m[1]);
+  assert.equal(scripts.length, 1);
+  assert.doesNotThrow(() => new vm.Script(scripts[0], { filename: 'sidecars/panel/index.html' }));
+  assert.equal(/[\u4e00-\u9fff]/.test(scripts[0]), false, 'Inline script in index.html should not contain hardcoded CJK strings');
+});
 

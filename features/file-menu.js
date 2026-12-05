@@ -223,13 +223,13 @@
     return `image-${stamp}.${ext}`;
   }
 
-  function renderImgToCanvasBlob(img, mime = 'image/png') {
+  function renderImgToCanvasBlob(img, mime = 'image/png', ui = null) {
     return new Promise((resolve, reject) => {
       try {
         const w = img?.naturalWidth || img?.width || 0;
         const h = img?.naturalHeight || img?.height || 0;
         if (!w || !h) {
-          reject(new Error('图片尚未加载完成'));
+          reject(new Error(ui?.fileMenuImageNotLoaded || '图片尚未加载完成'));
           return;
         }
         const canvas = document.createElement('canvas');
@@ -237,20 +237,20 @@
         canvas.height = h;
         const ctx2d = canvas.getContext('2d');
         if (!ctx2d) {
-          reject(new Error('无法读取图像数据'));
+          reject(new Error(ui?.fileMenuImageReadFailed || '无法读取图像数据'));
           return;
         }
         ctx2d.drawImage(img, 0, 0, w, h);
-        canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('图像导出失败'))), mime);
+        canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error(ui?.fileMenuImageExportFailed || '图像导出失败'))), mime);
       } catch (err) {
         reject(err);
       }
     });
   }
 
-  async function extractImagePayload(img) {
+  async function extractImagePayload(img, ui = null) {
     const src = String(img?.currentSrc || img?.getAttribute?.('src') || img?.src || '').trim();
-    if (!src) throw new Error('未找到图片来源');
+    if (!src) throw new Error(ui?.fileMenuImageNoSource || '未找到图片来源');
     const dataMatch = /^data:([^;,]+)?((?:;[^,;]+)*),([\s\S]*)$/i.exec(src);
     if (dataMatch) {
       try {
@@ -277,13 +277,13 @@
       const blob = typeof Blob === 'function' ? new Blob([bytes], { type: mimeType }) : null;
       return { bytes, blob, mimeType, name: imageFilename(img, mimeType) };
     } catch {
-      const blob = await renderImgToCanvasBlob(img, 'image/png');
+      const blob = await renderImgToCanvasBlob(img, 'image/png', ui);
       const bytes = new Uint8Array(await blob.arrayBuffer());
       return { bytes, blob, mimeType: 'image/png', name: imageFilename(img, 'image/png') };
     }
   }
 
-  async function ensurePngBlob(payload, img) {
+  async function ensurePngBlob(payload, img, ui = null) {
     if (payload.mimeType === 'image/png' && payload.blob) return payload.blob;
     if (typeof createImageBitmap === 'function' && payload.blob) {
       try {
@@ -298,7 +298,7 @@
         );
       } catch {}
     }
-    return renderImgToCanvasBlob(img, 'image/png');
+    return renderImgToCanvasBlob(img, 'image/png', ui);
   }
 
   function getAppIconSvg(icon) {
@@ -478,16 +478,17 @@
 
     function requestHostFileAction(type, extra = {}, timeoutMs = 4500) {
       const cfg = ctx.getCfg ? ctx.getCfg() : {};
+      const ui = ctx.getUi ? ctx.getUi() : {};
       const bindingName = cfg.binding || '__agClaudeStyleSetting';
       const fn = typeof window !== 'undefined' ? window[bindingName] : null;
       if (typeof fn !== 'function') {
-        return Promise.resolve({ ok: false, error: '宿主桥接未就绪' });
+        return Promise.resolve({ ok: false, error: ui.fileMenuBridgeNotReady || '宿主桥接未就绪' });
       }
       const reqId = `fa_${Date.now().toString(36)}_${++reqSeq}`;
       return new Promise((resolve) => {
         const timer = setTimeout(() => {
           pendingReqs.delete(reqId);
-          resolve({ ok: false, error: '请求超时' });
+          resolve({ ok: false, error: ui.fileMenuRequestTimeout || '请求超时' });
         }, timeoutMs);
         pendingReqs.set(reqId, { resolve, timer });
         try {
@@ -495,7 +496,7 @@
         } catch (err) {
           clearTimeout(timer);
           pendingReqs.delete(reqId);
-          resolve({ ok: false, error: err?.message || '调用失败' });
+          resolve({ ok: false, error: err?.message || (ui.fileMenuCallFailed || '调用失败') });
         }
       });
     }
@@ -745,14 +746,14 @@
           label: ui.fileMenuAttach || '引用到输入框',
           run: async () => {
             try {
-              const payload = await extractImagePayload(img);
+              const payload = await extractImagePayload(img, ui);
               const file = typeof File === 'function' && payload.blob
                 ? new File([payload.blob], payload.name, { type: payload.mimeType })
                 : null;
               const ok = attachMediaFileToComposer(file);
               showToast(ok ? (ui.fileMenuAttached || '已引用到输入框') : (ui.fileMenuNoComposer || '未找到输入框'), !ok);
             } catch (err) {
-              showToast(err?.message || '引用图片失败', true);
+              showToast(err?.message || (ui.fileMenuImageAttachFailed || '引用图片失败'), true);
             }
           },
         },
@@ -762,15 +763,15 @@
           label: ui.mediaMenuCopy || '复制图片',
           run: async () => {
             try {
-              const payload = await extractImagePayload(img);
-              const pngBlob = await ensurePngBlob(payload, img);
+              const payload = await extractImagePayload(img, ui);
+              const pngBlob = await ensurePngBlob(payload, img, ui);
               if (typeof navigator?.clipboard?.write !== 'function' || typeof ClipboardItem !== 'function') {
-                throw new Error('当前环境不支持写入剪贴板图片');
+                throw new Error(ui.fileMenuClipboardUnsupported || '当前环境不支持写入剪贴板图片');
               }
               await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })]);
               showToast(ui.mediaMenuCopied || '已复制图片');
             } catch (err) {
-              showToast(err?.message || '复制图片失败', true);
+              showToast(err?.message || (ui.fileMenuImageCopyFailed || '复制图片失败'), true);
             }
           },
         },
@@ -780,11 +781,11 @@
           label: ui.mediaMenuSave || '保存图片',
           run: async () => {
             try {
-              const payload = await extractImagePayload(img);
+              const payload = await extractImagePayload(img, ui);
               const url = payload.blob && typeof URL?.createObjectURL === 'function'
                 ? URL.createObjectURL(payload.blob)
                 : '';
-              if (!url) throw new Error('无法生成下载链接');
+              if (!url) throw new Error(ui.fileMenuDownloadUrlFailed || '无法生成下载链接');
               const link = document.createElement('a');
               link.href = url;
               link.download = payload.name;
@@ -799,7 +800,7 @@
               }, 1500);
               showToast(`${ui.mediaMenuSaved || '已保存图片'}: ${payload.name}`);
             } catch (err) {
-              showToast(err?.message || '保存图片失败', true);
+              showToast(err?.message || (ui.fileMenuImageSaveFailed || '保存图片失败'), true);
             }
           },
         },

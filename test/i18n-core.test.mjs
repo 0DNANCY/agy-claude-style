@@ -556,6 +556,34 @@ test('Swarm sidecar translator translates chrome, <select><option>, dynamic rule
   }
 });
 
+test('UI_TABLE covers all branch-edit & file-menu keys across 5 locales with clean English strings', () => {
+  const keys = [
+    'branchUnavailable', 'branchCreated', 'branchFailed', 'editHint', 'editResend',
+    'editSent', 'editFilled', 'editFailed', 'branchBtnTitle', 'editBtnTitle',
+    'toastCopy', 'toastCopied', 'toastCopyFailed', 'toastClose',
+    'fileMenuDetectingApps', 'fileMenuNoApps', 'fileMenuOpenFailed', 'fileMenuAttach',
+    'fileMenuAttached', 'fileMenuNoComposer', 'fileMenuOpenWith', 'fileMenuReveal',
+    'fileMenuHostMissing', 'fileMenuCopyFile', 'fileMenuCopiedFile', 'fileMenuCopyPath',
+    'fileMenuCopiedPath', 'fileMenuCopyFailed', 'mediaMenuCopy', 'mediaMenuCopied',
+    'mediaMenuSave', 'mediaMenuSaved', 'pluginMenuEnable', 'pluginMenuDisable',
+    'pluginMenuDetail', 'pluginMenuRemove', 'fileMenuImageNotLoaded',
+    'fileMenuImageReadFailed', 'fileMenuImageExportFailed', 'fileMenuImageNoSource',
+    'fileMenuBridgeNotReady', 'fileMenuRequestTimeout', 'fileMenuCallFailed',
+    'fileMenuImageAttachFailed', 'fileMenuClipboardUnsupported', 'fileMenuImageCopyFailed',
+    'fileMenuDownloadUrlFailed', 'fileMenuImageSaveFailed',
+  ];
+  for (const lang of ['zh-CN', 'zh-TW', 'yue', 'en', 'ja']) {
+    const ui = i18nLocales.getUiStrings(lang);
+    for (const k of keys) {
+      assert.equal(typeof ui[k], 'string', `Missing UI_TABLE key "${k}" for ${lang}`);
+      assert.ok(ui[k].length > 0, `Empty UI_TABLE key "${k}" for ${lang}`);
+      if (lang === 'en') {
+        assert.equal(/[\u4e00-\u9fff]/.test(ui[k]), false, `Unexpected CJK character in en UI_TABLE.${k}: ${ui[k]}`);
+      }
+    }
+  }
+});
+
 test('createDomTranslator protects AI output, streaming thinking spans, review/diff lines, and comments while keeping nested UI buttons translated', () => {
   const { doc, body, makeEl, NodeFilter, MutationObserver, emitMutation } = createMiniDom();
   const prevNF = globalThis.NodeFilter;
