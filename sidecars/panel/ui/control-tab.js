@@ -67,6 +67,9 @@
       uiThemeAppleName: 'Apple Design',
       uiThemeAppleDesc: '原生深浅毛玻璃材质 · 光学排印 · 物理弹簧与手势',
       appleAccentTitle: 'Apple 系统强调色',
+      appleFluidTitle: '流体弹簧与分层毛玻璃引擎',
+      appleFluidDesc: '在 Classic Studio 下独立开启 Spring1D 物理交互、分层磨砂、光学排印、滚动深度阴影与无障碍适配',
+      appleFluidIncludedBadge: '已随主题内置',
       appleClassicPausedHint: '当前由 Apple 原生深浅材质体系接管，你的经典色板已安全保留。',
       appleBackToClassicBtn: '切回经典主题',
       themeStudioTitle: '经典调色工作坊',
@@ -112,6 +115,7 @@
       labels: {
         uiTheme: ['界面主题', '在 Classic Studio 经典工作台与完整 Apple Design（材质、排印与物理弹簧）之间切换'],
         appleAccent: ['Apple 系统强调色', '为 Apple Design 主题选择 macOS 原生风格强调色'],
+        appleFluid: ['流体弹簧与分层毛玻璃引擎', '与 Claude Studio / 经典色板共用：开启 Spring1D 物理交互、分层磨砂材质、光学排印、滚动深度阴影与无障碍适配'],
         language: ['界面语言', '切换 Antigravity 界面与插件面板语言（简繁粤英日）'],
         homeLayout: ['首页版面', '切换新对话首页布局（仪表盘、居中或原生关闭）'],
         palette: ['经典配色方案', 'Classic Studio 主题下选择内置精选色板、自定义色板或跟随宿主主题'],
@@ -277,6 +281,9 @@
       uiThemeAppleName: 'Apple Design',
       uiThemeAppleDesc: 'Native glass materials · Optical type · Spring physics & gestures',
       appleAccentTitle: 'Apple System Accent',
+      appleFluidTitle: 'Fluid Spring & Layered Glass Engine',
+      appleFluidDesc: 'Enable Spring1D physics, layered glass, optical typography, scroll shadows & accessibility alongside Classic Studio palettes',
+      appleFluidIncludedBadge: 'Included',
       appleClassicPausedHint: 'Apple Design native materials are active. Your classic palette is safely preserved.',
       appleBackToClassicBtn: 'Switch to Classic',
       themeStudioTitle: 'Classic Palette Studio',
@@ -322,6 +329,7 @@
       labels: {
         uiTheme: ['Interface Theme', 'Switch between Classic Studio and full Apple Design (materials, optical typography & spring physics)'],
         appleAccent: ['Apple System Accent', 'Choose a macOS-style accent tint for the Apple Design theme'],
+        appleFluid: ['Fluid Spring & Layered Glass Engine', 'Shareable with Claude Studio palettes: enables Spring1D physics, layered frosted glass, optical typography, scroll-depth shadows & accessibility'],
         language: ['Interface Language', 'Switch display language for Antigravity UI and plugin panels'],
         homeLayout: ['Home Layout', 'Switch new-conversation home layout'],
         palette: ['Classic Color Palette', 'Pick a built-in palette or custom tokens when using Classic Studio'],
@@ -432,7 +440,7 @@
       titleKey: 'grpAppearance',
       defaultOpen: true,
       keys: [
-        'uiTheme', 'appleAccent', 'language', 'homeLayout', 'palette', 'fontPreset', 'fontWeight', 'glassEffect',
+        'uiTheme', 'appleAccent', 'appleFluid', 'language', 'homeLayout', 'palette', 'fontPreset', 'fontWeight', 'glassEffect',
         'wpMode', 'wpRippleOpacity', 'wpOpacity', 'wpBlur', 'wpDim', 'wpSurfaceAlpha', 'wpRate', 'wpPauseBlur',
         'logoInk', 'sidebarRestyle', 'sidebarCompact', 'sidebarFoldEmpty',
         'composerRestyle', 'placeholderStyle', 'compactChatLayout',
@@ -1214,6 +1222,45 @@
         accentBar.appendChild(dots);
         card.appendChild(accentBar);
       }
+
+      const fluidBar = document.createElement('div');
+      fluidBar.className = 'apple-fluid-bar';
+      fluidBar.id = 'apple-fluid-bar';
+      const fluidCopy = document.createElement('div');
+      fluidCopy.className = 'apple-fluid-copy';
+      const fluidTitle = document.createElement('span');
+      fluidTitle.className = 'apple-fluid-title';
+      fluidTitle.textContent = t.appleFluidTitle;
+      const fluidDesc = document.createElement('span');
+      fluidDesc.className = 'apple-fluid-desc';
+      fluidDesc.textContent = t.appleFluidDesc;
+      fluidCopy.appendChild(fluidTitle);
+      fluidCopy.appendChild(fluidDesc);
+      fluidBar.appendChild(fluidCopy);
+
+      if (isApple) {
+        const badge = document.createElement('span');
+        badge.className = 'apple-fluid-badge';
+        badge.textContent = t.appleFluidIncludedBadge;
+        fluidBar.appendChild(badge);
+      } else {
+        const sw = document.createElement('label');
+        sw.className = 'switch';
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.id = 'sw-apple-fluid';
+        cb.checked = cfg.appleFluid === true;
+        cb.setAttribute('aria-label', t.appleFluidTitle);
+        cb.addEventListener('change', () => {
+          void app.saveOne('appleFluid', cb.checked);
+        });
+        const track = document.createElement('span');
+        track.className = 'switch-track';
+        sw.appendChild(cb);
+        sw.appendChild(track);
+        fluidBar.appendChild(sw);
+      }
+      card.appendChild(fluidBar);
 
       return card;
     }

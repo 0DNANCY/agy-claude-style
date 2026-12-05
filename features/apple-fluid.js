@@ -1,5 +1,6 @@
 // Apple Design Fluid Physics & Interaction Runtime for Antigravity Main Window.
-// Active exclusively when cfg.uiTheme === 'apple'. Implements WWDC Designing Fluid Interfaces:
+// Active when cfg.uiTheme === 'apple' OR cfg.appleFluid === true (compatible with Classic/Claude Studio).
+// Implements WWDC Designing Fluid Interfaces:
 // - Critically damped & momentum 1D spring solver (dampingRatio + response)
 // - Exact exponential-decay momentum projection & progressive rubber-band resistance
 // - Instant pointer-down tactile compression with 10px drag-cancel hysteresis
@@ -402,7 +403,7 @@
 
     function sync() {
       const cfg = ctx && typeof ctx.getCfg === 'function' ? ctx.getCfg() : null;
-      const shouldEnable = Boolean(cfg && cfg.uiTheme === 'apple');
+      const shouldEnable = Boolean(cfg && (cfg.uiTheme === 'apple' || cfg.appleFluid === true));
       if (shouldEnable && !active) {
         active = true;
         mountListeners();

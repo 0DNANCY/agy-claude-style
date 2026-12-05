@@ -151,6 +151,14 @@
     optAccentOrange: ['暖日橙', '暖日橙', '暖日橙', 'Orange', 'オレンジ'],
     optAccentGreen: ['清新绿', '清新綠', '清新綠', 'Green', 'グリーン'],
     optAccentGraphite: ['石墨灰', '石墨灰', '石墨灰', 'Graphite', 'グラファイト'],
+    setAppleFluidTitle: ['流体弹簧与分层毛玻璃引擎', '流體彈簧與分層毛玻璃引擎', '流體彈簧同分層毛玻璃引擎', 'Fluid Spring & Layered Glass Engine', 'スプリング物理・多層ガラスエンジン'],
+    setAppleFluidDesc: [
+      '在 Classic Studio 下独立开启 Spring1D / projectMomentum / rubberband 物理交互、分层毛玻璃材质、光学排印、滚动深度阴影与无障碍适配（与 Claude Studio 配色共用）。',
+      '於 Classic Studio 下獨立開啟 Spring1D / projectMomentum / rubberband 物理互動、分層毛玻璃材質、光學排印、捲動深度陰影與無障礙適配（與 Claude Studio 配色共用）。',
+      '喺 Classic Studio 下面獨立開啟 Spring1D / projectMomentum / rubberband 物理互動、分層毛玻璃材質、光學排印、滾動深度陰影同無障礙適配（同 Claude Studio 配色共用）。',
+      'Enable Spring1D / projectMomentum / rubberband fluid physics, layered glass materials, optical typography, scroll-depth shadows & accessibility alongside Classic Studio palettes.',
+      'Classic Studio 配色を保ったまま、Spring1D・projectMomentum・rubberband 物理インタラクション、多層ガラス質感、光学タイポグラフィ、スクロール深度影、アクセシビリティを個別に有効化します。',
+    ],
     setHomeLayoutTitle: ['首页版面', '首頁版面', '首頁版面', 'Home Layout', 'ホームレイアウト'],
     setHomeLayoutDesc: [
       '切换新对话首页布局为「编程仪表盘（图1风格）」或恢复原生。',

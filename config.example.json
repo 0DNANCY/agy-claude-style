@@ -2,6 +2,7 @@
   "language": "zh-CN",
   "uiTheme": "classic",
   "appleAccent": "blue",
+  "appleFluid": false,
   "palette": "obsidian",
   "customTheme": {},
   "fontPreset": "default",

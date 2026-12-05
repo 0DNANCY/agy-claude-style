@@ -1,5 +1,5 @@
 // Apple Design Fluid Interface Physics & Gesture Engine for Sidecar Panel.
-// Active exclusively when uiTheme === 'apple'. Implements WWDC Designing Fluid Interfaces:
+// Active when uiTheme === 'apple' OR appleFluid === true. Implements WWDC Designing Fluid Interfaces:
 // - Critically damped & momentum springs (dampingRatio + response parameterization)
 // - Interruptible velocity-preserving re-targeting (no reversal "brick wall")
 // - Exponential-decay momentum projection & soft rubber-band edge resistance
@@ -87,6 +87,7 @@
     }
 
     let enabled = false;
+    let lastApple = false;
     let hasSyncedOnce = false;
     let transitionTimer = null;
     let rafId = 0;
@@ -519,9 +520,11 @@
       document.documentElement.removeAttribute('data-scrolled');
     }
 
-    function syncUiTheme(isApple) {
-      const nextEnabled = Boolean(isApple);
-      const changed = hasSyncedOnce && nextEnabled !== enabled;
+    function syncUiTheme(isApple, isFluid = isApple) {
+      const nextApple = Boolean(isApple);
+      const nextEnabled = Boolean(isApple || isFluid);
+      const changed = hasSyncedOnce && (nextEnabled !== enabled || nextApple !== lastApple);
+      lastApple = nextApple;
       hasSyncedOnce = true;
       if (changed && !prefersReducedMotion()) {
         document.documentElement.setAttribute('data-theme-transitioning', '1');
@@ -530,7 +533,8 @@
           document.documentElement.removeAttribute('data-theme-transitioning');
         }, 300);
       }
-      document.documentElement.setAttribute('data-ui-theme', nextEnabled ? 'apple' : 'classic');
+      document.documentElement.setAttribute('data-ui-theme', nextApple ? 'apple' : 'classic');
+      document.documentElement.setAttribute('data-apple-fluid', nextEnabled ? 'on' : 'off');
       if (nextEnabled && !enabled) {
         enabled = true;
         mountListeners();

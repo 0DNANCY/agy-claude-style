@@ -15,15 +15,19 @@ panelFluidBox.globalThis = panelFluidBox.window;
 vm.runInNewContext(panelFluidSrc, panelFluidBox);
 const panelAppleFluid = panelFluidBox.window.AGYAppleFluid;
 
-test('cdp.js validates uiTheme & appleAccent, removes legacy micro-toggles, keeps refresh < 2048 chars, and packages assets', () => {
+test('cdp.js validates uiTheme, appleAccent & appleFluid, removes legacy micro-toggles, keeps refresh < 2048 chars, and packages assets', () => {
   assert.equal(cdp.DEFAULT_CONFIG.uiTheme, 'classic');
   assert.equal(cdp.DEFAULT_CONFIG.appleAccent, 'blue');
+  assert.equal(cdp.DEFAULT_CONFIG.appleFluid, false);
   assert.equal('fluidMotion' in cdp.DEFAULT_CONFIG, false, 'Legacy fluidMotion toggle must be removed');
   assert.equal('cornerStyle' in cdp.DEFAULT_CONFIG, false, 'Legacy cornerStyle toggle must be removed');
 
   assert.equal(cdp.validateConfigSetting('uiTheme', 'classic'), true);
   assert.equal(cdp.validateConfigSetting('uiTheme', 'apple'), true);
   assert.equal(cdp.validateConfigSetting('uiTheme', 'material'), false);
+  assert.equal(cdp.validateConfigSetting('appleFluid', true), true);
+  assert.equal(cdp.validateConfigSetting('appleFluid', false), true);
+  assert.equal(cdp.validateConfigSetting('appleFluid', 'yes'), false);
 
   for (const acc of ['blue', 'purple', 'pink', 'orange', 'green', 'graphite']) {
     assert.equal(cdp.validateConfigSetting('appleAccent', acc), true, `Expected valid appleAccent ${acc}`);
@@ -33,15 +37,17 @@ test('cdp.js validates uiTheme & appleAccent, removes legacy micro-toggles, keep
   assert.ok(cdp.RUNTIME_PARTS.includes('features/apple-fluid.js'));
   assert.ok(cdp.REMOVE_EXPRESSION.includes('data-ag-cs-ui'));
   assert.ok(cdp.REMOVE_EXPRESSION.includes('data-ag-cs-apple-accent'));
+  assert.ok(cdp.REMOVE_EXPRESSION.includes('data-ag-cs-apple-fluid'));
   assert.ok(cdp.REMOVE_EXPRESSION.includes('data-ag-apple-scrolled'));
   assert.ok(cdp.REMOVE_EXPRESSION.includes('.ag-cs-apple-seg-thumb'));
 
   const hash = cdp.computeHash(cdp.readRuntimeBundle());
   const refreshExpr = cdp.buildRefreshExpression(
-    { ...cdp.DEFAULT_CONFIG, uiTheme: 'apple', appleAccent: 'purple' },
+    { ...cdp.DEFAULT_CONFIG, uiTheme: 'classic', appleFluid: true, appleAccent: 'purple' },
     hash
   );
-  assert.ok(refreshExpr.includes('"uiTheme":"apple"'));
+  assert.ok(refreshExpr.includes('"uiTheme":"classic"'));
+  assert.ok(refreshExpr.includes('"appleFluid":true'));
   assert.ok(refreshExpr.includes('"appleAccent":"purple"'));
   assert.ok(refreshExpr.length < 2048, `Refresh payload too large: ${refreshExpr.length}`);
 
@@ -136,16 +142,20 @@ test('panel server, HTML, control tab, and CSS sheets wire full Apple Design The
   assert.ok(htmlSrc.includes('/ui/apple-fluid.js'));
   assert.ok(htmlSrc.includes('syncUiTheme'));
   assert.ok(htmlSrc.includes('data-ui-theme'));
+  assert.ok(htmlSrc.includes('data-apple-fluid'));
   assert.ok(htmlSrc.includes('data-apple-accent'));
 
   assert.ok(controlSrc.includes('card-ui-theme'));
   assert.ok(controlSrc.includes('buildUiThemeCard'));
   assert.ok(controlSrc.includes('APPLE_ACCENT_DOTS'));
+  assert.ok(controlSrc.includes('sw-apple-fluid'));
   assert.equal(controlSrc.includes('fluidMotion'), false);
   assert.equal(controlSrc.includes('cornerStyle'), false);
 
   assert.ok(panelAppleCss.includes(':root[data-ui-theme="apple"]'));
   assert.ok(panelAppleCss.includes(':root[data-ui-theme="apple"][data-theme="light"]'));
+  assert.ok(panelAppleCss.includes(':root[data-ui-theme="classic"][data-apple-fluid="on"]'));
+  assert.ok(panelAppleCss.includes(':root[data-apple-fluid="on"] .tab-bar'));
   assert.ok(panelAppleCss.includes('--brand-accent: #0a84ff'));
   assert.ok(panelAppleCss.includes('--brand-accent: #007aff'));
   assert.ok(panelAppleCss.includes('prefers-reduced-motion: reduce'));
@@ -156,6 +166,8 @@ test('panel server, HTML, control tab, and CSS sheets wire full Apple Design The
   }
 
   assert.ok(mainStyleCss.includes('html[data-ag-cs-style][data-ag-cs-ui="apple"]'));
+  assert.ok(mainStyleCss.includes('html[data-ag-cs-style][data-ag-cs-ui="classic"][data-ag-cs-apple-fluid="on"]'));
+  assert.ok(mainStyleCss.includes('html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .surface-composer-card'));
   assert.ok(mainStyleCss.includes('prefers-reduced-motion: reduce'));
   assert.ok(mainStyleCss.includes('prefers-reduced-transparency: reduce'));
   assert.ok(mainStyleCss.includes('prefers-contrast: more'));
@@ -269,25 +281,97 @@ test('ui-runtime live-switches Classic <-> Apple Design + accents, restores Clas
 
   // Mount in Apple Design theme while preserving Nord classic palette
   vm.runInNewContext(
-    cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, palette: 'nord', uiTheme: 'apple', appleAccent: 'pink' }),
+    cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, palette: 'nord', uiTheme: 'apple', appleAccent: 'pink', appleFluid: false }),
     sandbox
   );
   assert.equal(html.getAttribute('data-ag-cs-ui'), 'apple');
+  assert.equal(html.getAttribute('data-ag-cs-apple-fluid'), 'on');
   assert.equal(html.getAttribute('data-ag-cs-apple-accent'), 'pink');
   assert.equal(html.getAttribute('data-ag-cs-palette'), 'nord');
   const appleStyle = doc.getElementById(themeEngine.THEME_STYLE_ID);
   assert.ok(appleStyle && appleStyle.textContent.includes('--ag-apple-accent: #ff375f;'));
 
-  // Switch back to Classic Studio: Nord palette restores automatically without mutation
-  sandbox.window.__agClaudeStyle.refreshConfig({ ...cdp.DEFAULT_CONFIG, palette: 'nord', uiTheme: 'classic', appleAccent: 'pink' });
+  // Switch back to Classic Studio with standalone appleFluid=true: Nord palette restores and fluid layer stays on
+  sandbox.window.__agClaudeStyle.refreshConfig({ ...cdp.DEFAULT_CONFIG, palette: 'nord', uiTheme: 'classic', appleAccent: 'pink', appleFluid: true });
   assert.equal(html.getAttribute('data-ag-cs-ui'), 'classic');
+  assert.equal(html.getAttribute('data-ag-cs-apple-fluid'), 'on');
   const restoredStyle = doc.getElementById(themeEngine.THEME_STYLE_ID);
   assert.ok(restoredStyle && restoredStyle.textContent.includes('--primary: #88c0d0 !important;'));
   assert.equal(restoredStyle.textContent.includes('--ag-apple-accent:'), false);
 
+  // Turning off appleFluid in Classic Studio sets data-ag-cs-apple-fluid="off"
+  sandbox.window.__agClaudeStyle.refreshConfig({ ...cdp.DEFAULT_CONFIG, palette: 'nord', uiTheme: 'classic', appleAccent: 'pink', appleFluid: false });
+  assert.equal(html.getAttribute('data-ag-cs-ui'), 'classic');
+  assert.equal(html.getAttribute('data-ag-cs-apple-fluid'), 'off');
+
   // Full removal cleans all Apple attributes cleanly
   vm.runInNewContext(cdp.REMOVE_EXPRESSION, sandbox);
   assert.equal(html.hasAttribute('data-ag-cs-ui'), false);
+  assert.equal(html.hasAttribute('data-ag-cs-apple-fluid'), false);
   assert.equal(html.hasAttribute('data-ag-cs-apple-accent'), false);
   assert.equal(html.hasAttribute('data-ag-apple-scrolled'), false);
+});
+
+test('features/apple-fluid.js activates in Classic Studio when appleFluid=true and tears down when false', () => {
+  const docListeners = new Map();
+  const winListeners = new Map();
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+
+  const htmlAttrs = new Map();
+  const mockDoc = {
+    documentElement: {
+      setAttribute: (k, v) => htmlAttrs.set(k, String(v)),
+      getAttribute: (k) => (htmlAttrs.has(k) ? htmlAttrs.get(k) : null),
+      removeAttribute: (k) => htmlAttrs.delete(k),
+    },
+    addEventListener: (ev, fn) => {
+      if (!docListeners.has(ev)) docListeners.set(ev, new Set());
+      docListeners.get(ev).add(fn);
+    },
+    removeEventListener: (ev, fn) => docListeners.get(ev)?.delete(fn),
+    querySelectorAll: () => [],
+  };
+  const mockWin = {
+    addEventListener: (ev, fn) => {
+      if (!winListeners.has(ev)) winListeners.set(ev, new Set());
+      winListeners.get(ev).add(fn);
+    },
+    removeEventListener: (ev, fn) => winListeners.get(ev)?.delete(fn),
+  };
+
+  try {
+    globalThis.document = mockDoc;
+    globalThis.window = mockWin;
+    let curCfg = { uiTheme: 'classic', appleFluid: false };
+    const instance = mainAppleFluid.create({ getCfg: () => curCfg });
+
+    instance.sync();
+    assert.equal(docListeners.get('pointerdown')?.size || 0, 0);
+    assert.equal(docListeners.get('scroll')?.size || 0, 0);
+
+    // Enable standalone appleFluid under Classic Studio
+    curCfg = { uiTheme: 'classic', appleFluid: true };
+    instance.sync();
+    assert.equal(docListeners.get('pointerdown')?.size, 1);
+    assert.equal(docListeners.get('scroll')?.size, 1);
+
+    // Simulate scroll depth tracking
+    const [scrollHandler] = Array.from(docListeners.get('scroll'));
+    scrollHandler({ target: { scrollTop: 42, clientHeight: 600 } });
+    assert.equal(htmlAttrs.get('data-ag-apple-scrolled'), '1');
+
+    // Disable appleFluid under Classic Studio: listeners and scroll attr clean up
+    curCfg = { uiTheme: 'classic', appleFluid: false };
+    instance.sync();
+    assert.equal(docListeners.get('pointerdown')?.size, 0);
+    assert.equal(docListeners.get('scroll')?.size, 0);
+    assert.equal(htmlAttrs.has('data-ag-apple-scrolled'), false);
+    instance.destroy();
+  } finally {
+    if (prevDoc === undefined) delete globalThis.document;
+    else globalThis.document = prevDoc;
+    if (prevWin === undefined) delete globalThis.window;
+    else globalThis.window = prevWin;
+  }
 });

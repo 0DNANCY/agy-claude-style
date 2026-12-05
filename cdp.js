@@ -7,7 +7,7 @@ const path = require('path');
 const { execFileSync, spawn } = require('child_process');
 
 const STYLE_ID = 'ag-claude-style-css';
-const PLUGIN_VERSION = '5.0.0';
+const PLUGIN_VERSION = '5.0.1';
 const SETTING_BINDING = '__agClaudeStyleSetting';
 const IS_MAC = process.platform === 'darwin';
 const IS_WIN = process.platform === 'win32';
@@ -60,6 +60,7 @@ const DEFAULT_CONFIG = {
   language: 'zh-CN',
   uiTheme: 'classic',
   appleAccent: 'blue',
+  appleFluid: false,
   palette: 'obsidian',
   customTheme: {},
   fontPreset: 'default',
@@ -147,6 +148,7 @@ const CONFIG_VALIDATORS = {
   language: ['zh-CN', 'zh-TW', 'yue', 'en', 'ja'],
   uiTheme: ['classic', 'apple'],
   appleAccent: ['blue', 'purple', 'pink', 'orange', 'green', 'graphite'],
+  appleFluid: 'boolean',
   palette: ['obsidian', 'claude', 'nord', 'catppuccin', 'rosepine', 'tokyo', 'dracula', 'emerald', 'custom', 'host'],
   customTheme: { type: 'customTheme' },
   fontPreset: ['default', 'system', 'pingfang', 'noto-sans', 'lxgw', 'harmony', 'serif', 'custom-name', 'imported'],
@@ -825,7 +827,9 @@ const REMOVE_EXPRESSION = `(() => {
   if (root) {
     root.removeAttribute('data-ag-cs-ui');
     root.removeAttribute('data-ag-cs-apple-accent');
+    root.removeAttribute('data-ag-cs-apple-fluid');
     root.removeAttribute('data-ag-apple-scrolled');
+    root.removeAttribute('data-ag-apple-transition');
     root.removeAttribute('data-ag-cs-fluid');
     root.removeAttribute('data-ag-cs-radius');
     root.removeAttribute('data-ag-cs-font');

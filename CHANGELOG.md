@@ -2,6 +2,25 @@
 
 All notable changes to **AGY Claude Style (`agy-claude-style`)** are documented in this file.
 
+## [v5.0.1] - 2026-12-05
+
+`v5.0.1` 将 **Apple Design 流体弹簧交互引擎、分层毛玻璃材质、光学排印、滚动深度阴影与无障碍适配** 从全量配色体系中解耦，支持在 **Classic / Claude Studio** 全部色板下独立开启并与经典工作台样式共用。
+
+### ✨ 功能解耦与外观增强
+- **独立 `appleFluid` 开关（`cdp.js` / `ui-runtime.js` / `sidecars/panel/ui/control-tab.js`）**：
+  - 在控制室「界面主题」卡片下方（`#sw-apple-fluid`）与原生 **「设置 → 外观」** 新增独立开关，Classic Studio 下可按需开启或关闭（默认 `false`），Apple Design 模式下自动内置启用，切换主题时完整保留原有偏好。
+  - 补充 5 种语言（`zh-CN` / `zh-TW` / `yue` / `en` / `ja`）设置词条（`i18n-locales.js`）与示例配置（`config.example.json`）。
+- **流体物理引擎与 Classic 材质桥接（`features/apple-fluid.js`、`sidecars/panel/ui/apple-fluid.js`、`style.css`、`sidecars/panel/ui/apple-theme.css`）**：
+  - 主窗口与控制室将 `Spring1D` / `projectMomentum` / `rubberband` 物理交互、可拖拽弹簧分段滑块、10px 滞后按压反馈、浮层模糊收敛动画与滚动深度阴影（`data-ag-apple-scrolled` / `data-scrolled`）统一解耦至 `data-ag-cs-apple-fluid="on"` / `data-apple-fluid="on"`。
+  - 新增 Classic Studio 分层毛玻璃 Token 桥接层：基于当前 Classic / Claude / Nord / Custom 等色板自身的强调色与底色派生磨砂透光层级、内高光与滚动阴影，不覆盖原色板且保持默认字体族与全局动态壁纸 `wpSurfaceAlpha` 可调性；全面保留 `prefers-reduced-motion`、`prefers-reduced-transparency` 与 `prefers-contrast: more` 无障碍降级。
+
+### 🧪 自动化测试
+- 扩展 `test/apple-design.test.mjs`，覆盖 `appleFluid` schema 校验、`ui-runtime` 在 Classic 色板下启停切换与无痕卸载、`features/apple-fluid.js` 监听挂载/卸载及滚动深度状态追踪（全量 181 项测试，Windows 下 179 项通过、2 项 POSIX 测试按平台跳过）。
+
+**Full Changelog**: https://github.com/0DNANCY/agy-claude-style/compare/v5.0.0...v5.0.1
+
+---
+
 ## [v5.0.0] - 2026-12-05
 
 `v5.0.0` 为重大视觉与排印体系升级版本：推出 **全新 Apple Design 完整主题与 WWDC 流体弹簧交互引擎**、**全局字体与 6 档层级字重工作坊（支持本地 `.ttf`/`.otf`/`.woff2`/`.woff` 自定义字体导入与回环/CDP 双通道加载）**，并完成 **控制室 / 用量看板 / 代理与远程 / Clawd 副驾舞台的 Apple HIG 精细打磨与安全隔离加固**。

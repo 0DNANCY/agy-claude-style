@@ -421,10 +421,12 @@
 
     function syncPanelUiStyle(cfg, fontMeta) {
       const isApple = Boolean(cfg && cfg.uiTheme === 'apple');
+      const isFluid = isApple || Boolean(cfg && cfg.appleFluid === true);
       const accent = cfg && APPLE_ACCENTS.has(cfg.appleAccent) ? cfg.appleAccent : 'blue';
       document.documentElement.setAttribute('data-apple-accent', accent);
       document.documentElement.setAttribute('data-ui-theme', isApple ? 'apple' : 'classic');
-      window.AGYAppleFluid?.syncUiTheme?.(isApple);
+      document.documentElement.setAttribute('data-apple-fluid', isFluid ? 'on' : 'off');
+      window.AGYAppleFluid?.syncUiTheme?.(isApple, isFluid);
       syncPanelTypography(cfg, fontMeta);
     }
 

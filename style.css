@@ -5142,12 +5142,13 @@ html[data-ag-cs-style][data-ag-cs-wp="global"] .ag-cs-home-panel {
   background-color: color-mix(in srgb, var(--ag-cs-canvas, var(--card)) min(90%, calc(var(--ag-cs-wp-surface-alpha, 76%) + 8%)), transparent) !important;
 }
 
-/* ── 19. Apple Design Comprehensive Theme (html[data-ag-cs-style][data-ag-cs-ui="apple"]) ── */
-/* Full WWDC Designing Fluid Interfaces + macOS/iOS Material System theme:
+/* ── 19. Layered Glass, Optical Typography & Fluid Physics (data-ag-cs-apple-fluid="on") ── */
+/* Activated either by full Apple Design (uiTheme="apple") or standalone toggle (appleFluid=true)
+   alongside any Classic / Claude Studio palette:
    - Translucent layered materials (heavier structural sidebar -> medium cards -> thick floating popovers)
-   - Optical typography (SF Pro / PingFang SC, size-specific tracking, inverse leading, tabular numerals)
+   - Optical typography (size-specific tracking, inverse leading, tabular numerals, legibility)
    - Scroll edge depth effects (no harsh 1px dividers under floating chrome)
-   - Floating liquid-glass composer capsule, tinted Apple user bubbles, grouped inset settings
+   - Floating liquid-glass composer capsule, tinted user bubbles, grouped inset settings
    - Instant pointer-down press feedback, spring segmented indicators, materialize popovers
    - First-class reduced-motion, reduced-transparency, and high-contrast accessibility */
 
@@ -5156,10 +5157,57 @@ html[data-ag-cs-style][data-ag-cs-ui="apple"],
 html[data-ag-cs-style][data-ag-cs-ui="apple"] body {
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Segoe UI", Roboto, sans-serif !important;
   font-family: var(--font-sans) !important;
+}
+
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"],
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] body {
   font-optical-sizing: auto;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
+}
+
+/* Classic Studio Material Hierarchy Bridge (preserves Classic / Claude palette colors) */
+html[data-ag-cs-style][data-ag-cs-ui="classic"][data-ag-cs-apple-fluid="on"] {
+  --ag-apple-accent: var(--ag-cs-accent, var(--primary));
+  --ag-apple-accent-hover: var(--ag-accent-fill-hover, var(--ag-cs-accent, var(--primary)));
+  --ag-apple-accent-fg: var(--primary-foreground, #ffffff);
+  --ag-apple-accent-soft: color-mix(in srgb, var(--ag-cs-accent, var(--primary)) 18%, transparent);
+  --ag-apple-accent-ring: color-mix(in srgb, var(--ag-cs-accent, var(--primary)) 34%, transparent);
+  --ag-apple-sidebar-mat: color-mix(in srgb, var(--ag-cs-sidebar, var(--sidebar)) 78%, transparent);
+  --ag-apple-surface-mat: color-mix(in srgb, var(--ag-cs-panel-bg, var(--card)) 80%, transparent);
+  --ag-apple-composer-mat: color-mix(in srgb, var(--ag-cs-composer-bg, var(--card)) 78%, transparent);
+  --ag-apple-popover-mat: color-mix(in srgb, var(--card, var(--ag-cs-canvas)) 86%, transparent);
+  --ag-apple-titlebar-mat: color-mix(in srgb, var(--ag-cs-canvas, var(--background)) 74%, transparent);
+  --ag-apple-rim-highlight: rgba(255, 255, 255, 0.13);
+  --ag-apple-rim-subtle: rgba(255, 255, 255, 0.08);
+  --ag-apple-hairline: var(--ag-cs-border-1, var(--border));
+  --ag-apple-hairline-strong: var(--ag-cs-border-2, var(--card-border));
+  --ag-apple-bubble-bg: color-mix(in srgb, var(--ag-cs-bubble, var(--ag-user-bubble)) 86%, transparent);
+  --ag-apple-bubble-border: var(--ag-cs-border-2, rgba(255, 255, 255, 0.12));
+  --ag-apple-elev-sm: 0 4px 16px rgba(0, 0, 0, 0.32), 0 1px 3px rgba(0, 0, 0, 0.22);
+  --ag-apple-elev-md: 0 14px 36px rgba(0, 0, 0, 0.44), 0 3px 10px rgba(0, 0, 0, 0.26);
+  --ag-apple-elev-lg: 0 24px 56px rgba(0, 0, 0, 0.54), 0 6px 16px rgba(0, 0, 0, 0.30);
+}
+
+html[data-ag-cs-style][data-ag-cs-ui="classic"][data-ag-cs-apple-fluid="on"][data-ag-cs-theme="light"],
+html[data-ag-cs-style][data-ag-cs-ui="classic"][data-ag-cs-apple-fluid="on"] > body.theme-light,
+html[data-ag-cs-style][data-ag-cs-ui="classic"][data-ag-cs-apple-fluid="on"] > body.light-theme,
+html[data-ag-cs-style][data-ag-cs-ui="classic"][data-ag-cs-apple-fluid="on"] > body.light {
+  --ag-apple-accent-soft: color-mix(in srgb, var(--ag-cs-accent, var(--primary)) 13%, transparent);
+  --ag-apple-accent-ring: color-mix(in srgb, var(--ag-cs-accent, var(--primary)) 26%, transparent);
+  --ag-apple-sidebar-mat: color-mix(in srgb, var(--ag-cs-sidebar, var(--sidebar)) 80%, transparent);
+  --ag-apple-surface-mat: color-mix(in srgb, var(--ag-cs-panel-bg, var(--card)) 84%, transparent);
+  --ag-apple-composer-mat: color-mix(in srgb, var(--ag-cs-composer-bg, var(--card)) 84%, transparent);
+  --ag-apple-popover-mat: color-mix(in srgb, var(--card, #ffffff) 88%, transparent);
+  --ag-apple-titlebar-mat: color-mix(in srgb, var(--ag-cs-canvas, var(--background)) 78%, transparent);
+  --ag-apple-rim-highlight: rgba(255, 255, 255, 0.94);
+  --ag-apple-rim-subtle: rgba(255, 255, 255, 0.84);
+  --ag-apple-bubble-bg: color-mix(in srgb, var(--ag-cs-bubble, var(--ag-user-bubble)) 90%, transparent);
+  --ag-apple-bubble-border: var(--ag-cs-border-2, rgba(0, 0, 0, 0.08));
+  --ag-apple-elev-sm: 0 4px 14px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
+  --ag-apple-elev-md: 0 12px 32px rgba(0, 0, 0, 0.09), 0 2px 6px rgba(0, 0, 0, 0.04);
+  --ag-apple-elev-lg: 0 22px 48px rgba(0, 0, 0, 0.13), 0 4px 12px rgba(0, 0, 0, 0.06);
 }
 
 html[data-ag-cs-style][data-ag-apple-transition="1"] .agy-shell,
@@ -5170,19 +5218,19 @@ html[data-ag-cs-style][data-ag-apple-transition="1"] .ag-cs-home-panel {
   transition: background-color 260ms ease, color 220ms ease, border-color 220ms ease, box-shadow 260ms ease !important;
 }
 
-/* 19b. Translucent Sidebar Material & macOS Finder-Style Row Hierarchy */
-html[data-ag-cs-style][data-ag-cs-ui="apple"] [data-testid="sidebar-split"] > div:first-child {
+/* 19b. Translucent Sidebar Material & Finder-Style Row Hierarchy */
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] [data-testid="sidebar-split"] > div:first-child {
   background-color: var(--ag-apple-sidebar-mat, var(--sidebar)) !important;
   backdrop-filter: blur(28px) saturate(180%) !important;
   -webkit-backdrop-filter: blur(28px) saturate(180%) !important;
 }
 
-html[data-ag-cs-style][data-ag-cs-ui="apple"] [data-testid="sidebar-split"] > div:nth-child(2) {
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] [data-testid="sidebar-split"] > div:nth-child(2) {
   background-color: var(--ag-apple-hairline, var(--ag-cs-border-1)) !important;
   width: 1px !important;
 }
 
-html[data-ag-cs-style][data-ag-cs-ui="apple"][data-ag-cs-sidebar="on"] [data-testid="section-header"] h2 {
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"][data-ag-cs-sidebar="on"] [data-testid="section-header"] h2 {
   font-size: 11px !important;
   font-weight: 600 !important;
   letter-spacing: 0.025em !important;
@@ -5190,35 +5238,35 @@ html[data-ag-cs-style][data-ag-cs-ui="apple"][data-ag-cs-sidebar="on"] [data-tes
   color: var(--muted-foreground) !important;
 }
 
-html[data-ag-cs-style][data-ag-cs-ui="apple"][data-ag-cs-sidebar="on"] [data-testid="new-conversation-button"],
-html[data-ag-cs-style][data-ag-cs-ui="apple"][data-ag-cs-sidebar="on"] [data-testid="automations-button"],
-html[data-ag-cs-style][data-ag-cs-ui="apple"][data-ag-cs-sidebar="on"] [data-testid="conversation-row-sidebar"],
-html[data-ag-cs-style][data-ag-cs-ui="apple"][data-ag-cs-sidebar="on"] button[data-testid="project-header"] {
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"][data-ag-cs-sidebar="on"] [data-testid="new-conversation-button"],
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"][data-ag-cs-sidebar="on"] [data-testid="automations-button"],
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"][data-ag-cs-sidebar="on"] [data-testid="conversation-row-sidebar"],
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"][data-ag-cs-sidebar="on"] button[data-testid="project-header"] {
   border-radius: 10px !important;
   letter-spacing: -0.006em !important;
   transition: background-color 140ms ease, color 140ms ease, transform 110ms cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
 
-html[data-ag-cs-style][data-ag-cs-ui="apple"][data-ag-cs-sidebar="on"] [data-testid="conversation-row-sidebar"][data-selected="true"],
-html[data-ag-cs-style][data-ag-cs-ui="apple"][data-ag-cs-sidebar="on"] [data-testid="conversation-row-sidebar"][data-ag-cs-sb-active="1"],
-html[data-ag-cs-style][data-ag-cs-ui="apple"][data-ag-cs-sidebar="on"] .agy-sidebar-row[data-selected="true"] {
-  background: var(--ag-apple-accent-soft, rgba(10, 132, 255, 0.18)) !important;
-  --row-bg: var(--ag-apple-accent-soft, rgba(10, 132, 255, 0.18)) !important;
-  --sidebar-muted: var(--ag-apple-accent-soft, rgba(10, 132, 255, 0.18)) !important;
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"][data-ag-cs-sidebar="on"] [data-testid="conversation-row-sidebar"][data-selected="true"],
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"][data-ag-cs-sidebar="on"] [data-testid="conversation-row-sidebar"][data-ag-cs-sb-active="1"],
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"][data-ag-cs-sidebar="on"] .agy-sidebar-row[data-selected="true"] {
+  background: var(--ag-apple-accent-soft, color-mix(in srgb, var(--ag-cs-accent, var(--primary)) 18%, transparent)) !important;
+  --row-bg: var(--ag-apple-accent-soft, color-mix(in srgb, var(--ag-cs-accent, var(--primary)) 18%, transparent)) !important;
+  --sidebar-muted: var(--ag-apple-accent-soft, color-mix(in srgb, var(--ag-cs-accent, var(--primary)) 18%, transparent)) !important;
   color: var(--foreground) !important;
   font-weight: 550 !important;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ag-apple-accent, #0a84ff) 24%, transparent), inset 0 1px 0 var(--ag-apple-rim-subtle, rgba(255, 255, 255, 0.08)) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ag-apple-accent, var(--ag-cs-accent, var(--primary))) 24%, transparent), inset 0 1px 0 var(--ag-apple-rim-subtle, rgba(255, 255, 255, 0.08)) !important;
 }
 
-/* macOS sidebar selection uses luminous soft fill rather than hard left bar */
-html[data-ag-cs-style][data-ag-cs-ui="apple"][data-ag-cs-sidebar="on"] [data-testid="conversation-row-sidebar"][data-selected="true"]::before,
-html[data-ag-cs-style][data-ag-cs-ui="apple"][data-ag-cs-sidebar="on"] [data-testid="conversation-row-sidebar"][data-ag-cs-sb-active="1"]::before,
-html[data-ag-cs-style][data-ag-cs-ui="apple"][data-ag-cs-sidebar="on"] .agy-sidebar-row[data-selected="true"]::before {
+/* Luminous soft fill selection when fluid material layer is active */
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"][data-ag-cs-sidebar="on"] [data-testid="conversation-row-sidebar"][data-selected="true"]::before,
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"][data-ag-cs-sidebar="on"] [data-testid="conversation-row-sidebar"][data-ag-cs-sb-active="1"]::before,
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"][data-ag-cs-sidebar="on"] .agy-sidebar-row[data-selected="true"]::before {
   display: none !important;
 }
 
 /* 19c. Floating Translucent Titlebar & Scroll Edge Effect (no hard 1px divider) */
-html[data-ag-cs-style][data-ag-cs-ui="apple"] [data-testid="pane-titlebar"] {
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] [data-testid="pane-titlebar"] {
   background-color: var(--ag-apple-titlebar-mat, transparent) !important;
   backdrop-filter: blur(24px) saturate(180%) !important;
   -webkit-backdrop-filter: blur(24px) saturate(180%) !important;
@@ -5226,24 +5274,24 @@ html[data-ag-cs-style][data-ag-cs-ui="apple"] [data-testid="pane-titlebar"] {
   transition: box-shadow 240ms ease, background-color 200ms ease !important;
 }
 
-html[data-ag-cs-style][data-ag-cs-ui="apple"][data-ag-apple-scrolled="1"] [data-testid="pane-titlebar"] {
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"][data-ag-apple-scrolled="1"] [data-testid="pane-titlebar"] {
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.24), 0 1px 0 var(--ag-apple-hairline, rgba(255, 255, 255, 0.08)) !important;
 }
 
-html[data-ag-cs-style][data-ag-cs-ui="apple"][data-ag-cs-theme="light"][data-ag-apple-scrolled="1"] [data-testid="pane-titlebar"] {
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"][data-ag-cs-theme="light"][data-ag-apple-scrolled="1"] [data-testid="pane-titlebar"] {
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.08), 0 1px 0 var(--ag-apple-hairline, rgba(0, 0, 0, 0.06)) !important;
 }
 
-html[data-ag-cs-style][data-ag-cs-ui="apple"] [data-testid="pane-titlebar-toolbar"] button,
-html[data-ag-cs-style][data-ag-cs-ui="apple"] [data-testid="toggle-aux-sidebar"],
-html[data-ag-cs-style][data-ag-cs-ui="apple"] [data-testid="toggle-maximize-pane"],
-html[data-ag-cs-style][data-ag-cs-ui="apple"] [data-testid="title-menu-bar"] button {
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] [data-testid="pane-titlebar-toolbar"] button,
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] [data-testid="toggle-aux-sidebar"],
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] [data-testid="toggle-maximize-pane"],
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] [data-testid="title-menu-bar"] button {
   border-radius: 999px !important;
   transition: background-color 140ms ease, transform 100ms ease-out !important;
 }
 
 /* 19d. Floating Liquid-Glass Composer Capsule & Signature Accent Send Button */
-html[data-ag-cs-style][data-ag-cs-ui="apple"][data-ag-cs-composer="on"] .surface-composer-card > div.relative.w-full {
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"][data-ag-cs-composer="on"] .surface-composer-card > div.relative.w-full {
   border-radius: 22px !important;
   background: var(--ag-apple-composer-mat, var(--ag-cs-composer-bg)) !important;
   backdrop-filter: blur(30px) saturate(190%) !important;
@@ -5256,21 +5304,21 @@ html[data-ag-cs-style][data-ag-cs-ui="apple"][data-ag-cs-composer="on"] .surface
   transition: border-color 180ms ease, box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms ease !important;
 }
 
-html[data-ag-cs-style][data-ag-cs-ui="apple"][data-ag-cs-composer="on"] .surface-composer-card:focus-within > div.relative.w-full {
-  border-color: color-mix(in srgb, var(--ag-apple-accent, #0a84ff) 62%, transparent) !important;
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"][data-ag-cs-composer="on"] .surface-composer-card:focus-within > div.relative.w-full {
+  border-color: color-mix(in srgb, var(--ag-apple-accent, var(--ag-cs-accent, var(--primary))) 62%, transparent) !important;
   box-shadow:
-    0 0 0 3.5px var(--ag-apple-accent-ring, rgba(10, 132, 255, 0.28)),
+    0 0 0 3.5px var(--ag-apple-accent-ring, color-mix(in srgb, var(--ag-cs-accent, var(--primary)) 28%, transparent)),
     var(--ag-apple-elev-md, var(--ag-cs-composer-shadow)),
     inset 0 1px 0 var(--ag-apple-rim-highlight, rgba(255, 255, 255, 0.16)) !important;
 }
 
-html[data-ag-cs-style][data-ag-cs-ui="apple"][data-ag-cs-composer="on"] .surface-composer-card [data-lexical-editor="true"] {
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"][data-ag-cs-composer="on"] .surface-composer-card [data-lexical-editor="true"] {
   font-size: 14px !important;
   line-height: 22px !important;
   letter-spacing: 0 !important;
 }
 
-html[data-ag-cs-style][data-ag-cs-ui="apple"][data-ag-cs-composer="on"] #antigravity\.agentSidePanelInputBox [data-testid="input-box-bottom-toolbar"] button {
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"][data-ag-cs-composer="on"] #antigravity\.agentSidePanelInputBox [data-testid="input-box-bottom-toolbar"] button {
   border-radius: 999px !important;
   padding: 0 12px !important;
   background: var(--ag-cs-pill-bg) !important;
@@ -5283,41 +5331,41 @@ html[data-ag-cs-style][data-ag-cs-ui="apple"][data-ag-cs-composer="on"] #antigra
   letter-spacing: -0.005em !important;
 }
 
-html[data-ag-cs-style][data-ag-cs-ui="apple"][data-ag-cs-composer="on"] .surface-composer-card [data-testid="send-button"] {
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"][data-ag-cs-composer="on"] .surface-composer-card [data-testid="send-button"] {
   width: 28px !important;
   height: 28px !important;
   min-width: 28px !important;
   right: 9px !important;
   bottom: 43px !important;
   border-radius: 999px !important;
-  background: var(--ag-apple-accent, #0a84ff) !important;
-  color: var(--ag-apple-accent-fg, #ffffff) !important;
-  box-shadow: 0 4px 12px color-mix(in srgb, var(--ag-apple-accent, #0a84ff) 42%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
+  background: var(--ag-apple-accent, var(--ag-cs-accent, var(--primary))) !important;
+  color: var(--ag-apple-accent-fg, var(--primary-foreground, #ffffff)) !important;
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--ag-apple-accent, var(--ag-cs-accent, var(--primary))) 42%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
   transition: transform 110ms cubic-bezier(0.22, 1, 0.36, 1), background-color 140ms ease, box-shadow 160ms ease !important;
 }
 
-html[data-ag-cs-style][data-ag-cs-ui="apple"][data-ag-cs-composer="on"] .surface-composer-card [data-testid="send-button"]:disabled {
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"][data-ag-cs-composer="on"] .surface-composer-card [data-testid="send-button"]:disabled {
   background: var(--ag-cs-hover-wash) !important;
   color: var(--placeholder) !important;
   box-shadow: none !important;
   opacity: 0.7 !important;
 }
 
-html[data-ag-cs-style][data-ag-cs-ui="apple"][data-ag-cs-composer="on"] .surface-composer-card [data-testid="send-button"]:not(:disabled):hover {
-  background: var(--ag-apple-accent-hover, #409cff) !important;
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"][data-ag-cs-composer="on"] .surface-composer-card [data-testid="send-button"]:not(:disabled):hover {
+  background: var(--ag-apple-accent-hover, var(--ag-accent-fill-hover, var(--ag-cs-accent, var(--primary)))) !important;
   transform: translateY(-0.5px) scale(1.04) !important;
-  box-shadow: 0 6px 16px color-mix(in srgb, var(--ag-apple-accent, #0a84ff) 48%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.34) !important;
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--ag-apple-accent, var(--ag-cs-accent, var(--primary))) 48%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.34) !important;
 }
 
-html[data-ag-cs-style][data-ag-cs-ui="apple"][data-ag-cs-composer="on"] .surface-composer-card [data-testid="input-cancel-button"] {
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"][data-ag-cs-composer="on"] .surface-composer-card [data-testid="input-cancel-button"] {
   border-radius: 999px !important;
   background: color-mix(in srgb, var(--error, #ff453a) 16%, transparent) !important;
   color: var(--error, #ff453a) !important;
 }
 
 /* 19e. Messages, User Bubbles & Readable Prose Hierarchy */
-html[data-ag-cs-style][data-ag-cs-ui="apple"] [data-testid="user-message-bubble"],
-html[data-ag-cs-style][data-ag-cs-ui="apple"] .agy-user-bubble {
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] [data-testid="user-message-bubble"],
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .agy-user-bubble {
   border-radius: 20px !important;
   background-color: var(--ag-apple-bubble-bg, var(--ag-cs-bubble)) !important;
   border: 1px solid var(--ag-apple-bubble-border, transparent) !important;
@@ -5326,33 +5374,33 @@ html[data-ag-cs-style][data-ag-cs-ui="apple"] .agy-user-bubble {
     inset 0 1px 0 var(--ag-apple-rim-subtle, rgba(255, 255, 255, 0.10)) !important;
 }
 
-html[data-ag-cs-style][data-ag-cs-ui="apple"] [data-testid="planner-response-text"] {
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] [data-testid="planner-response-text"] {
   line-height: 1.56 !important;
   letter-spacing: 0 !important;
 }
 
-html[data-ag-cs-style][data-ag-cs-ui="apple"] [data-testid="planner-response-text"] h1,
-html[data-ag-cs-style][data-ag-cs-ui="apple"] [data-testid="planner-response-text"] h2,
-html[data-ag-cs-style][data-ag-cs-ui="apple"] [data-testid="planner-response-text"] h3 {
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] [data-testid="planner-response-text"] h1,
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] [data-testid="planner-response-text"] h2,
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] [data-testid="planner-response-text"] h3 {
   letter-spacing: -0.02em !important;
   line-height: 1.24 !important;
   font-weight: 600 !important;
 }
 
-html[data-ag-cs-style][data-ag-cs-ui="apple"] [data-testid="planner-response-text"] table {
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] [data-testid="planner-response-text"] table {
   border-radius: 14px !important;
   border-color: var(--ag-apple-hairline-strong, var(--ag-cs-border-1)) !important;
   background: color-mix(in srgb, var(--ag-apple-surface-mat, var(--card)) 60%, transparent) !important;
 }
 
-html[data-ag-cs-style][data-ag-cs-ui="apple"] [data-testid="worked-for-collapsible"],
-html[data-ag-cs-style][data-ag-cs-ui="apple"] [data-testid="thinking-collapsible-trigger"] {
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] [data-testid="worked-for-collapsible"],
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] [data-testid="thinking-collapsible-trigger"] {
   border-radius: 10px !important;
   letter-spacing: -0.005em !important;
 }
 
 /* 19f. Home Studio Greeting, Translucent Dashboard & Spring Segmented Tabs */
-html[data-ag-cs-style][data-ag-cs-ui="apple"][data-ag-cs-home="studio"] .agy-home [data-testid="home-greeting"] .home-greeting-title {
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"][data-ag-cs-home="studio"] .agy-home [data-testid="home-greeting"] .home-greeting-title {
   font-size: 22px !important;
   line-height: 1.18 !important;
   font-weight: 600 !important;
@@ -5360,7 +5408,7 @@ html[data-ag-cs-style][data-ag-cs-ui="apple"][data-ag-cs-home="studio"] .agy-hom
   font-optical-sizing: auto;
 }
 
-html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-home-panel {
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .ag-cs-home-panel {
   border-radius: 20px !important;
   padding: 14px !important;
   background: var(--ag-apple-surface-mat, var(--ag-cs-panel-bg)) !important;
@@ -5372,8 +5420,8 @@ html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-home-panel {
     inset 0 1px 0 var(--ag-apple-rim-highlight, rgba(255, 255, 255, 0.14)) !important;
 }
 
-html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-home-tabs,
-html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-home-ranges {
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .ag-cs-home-tabs,
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .ag-cs-home-ranges {
   position: relative;
   padding: 2px;
   border-radius: 999px;
@@ -5381,8 +5429,8 @@ html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-home-ranges {
   border: 1px solid var(--ag-apple-hairline, var(--ag-cs-border-1));
 }
 
-html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-home-tab,
-html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-home-range {
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .ag-cs-home-tab,
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .ag-cs-home-range {
   position: relative;
   z-index: 1;
   border-radius: 999px !important;
@@ -5391,13 +5439,13 @@ html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-home-range {
   letter-spacing: -0.005em;
 }
 
-html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-home-tabs[data-ag-apple-thumb="1"] .ag-cs-home-tab[data-active],
-html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-home-ranges[data-ag-apple-thumb="1"] .ag-cs-home-range[data-active] {
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .ag-cs-home-tabs[data-ag-apple-thumb="1"] .ag-cs-home-tab[data-active],
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .ag-cs-home-ranges[data-ag-apple-thumb="1"] .ag-cs-home-range[data-active] {
   background: transparent !important;
   box-shadow: none !important;
 }
 
-html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-apple-seg-thumb {
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .ag-cs-apple-seg-thumb {
   position: absolute;
   top: 2px;
   left: 0;
@@ -5411,7 +5459,7 @@ html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-apple-seg-thumb {
   will-change: transform, width;
 }
 
-html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-home-stat {
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .ag-cs-home-stat {
   border-radius: 13px !important;
   padding: 8px 10px !important;
   background: var(--ag-cs-tile-bg) !important;
@@ -5419,31 +5467,31 @@ html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-home-stat {
   box-shadow: inset 0 1px 0 var(--ag-apple-rim-subtle, rgba(255, 255, 255, 0.08));
 }
 
-html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-home-stat-label {
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .ag-cs-home-stat-label {
   font-size: 11px !important;
   letter-spacing: 0.012em !important;
 }
 
-html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-home-stat-value {
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .ag-cs-home-stat-value {
   font-size: 14px !important;
   font-weight: 650 !important;
   letter-spacing: -0.018em !important;
 }
 
-html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-home-heat-cell {
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .ag-cs-home-heat-cell {
   border-radius: 4px !important;
 }
 
 /* 19g. Thick Floating Glass Popovers, Menus, Progress Card, Rewind & HUD Chips */
-html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-ctx-popover,
-html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-effort-popover,
-html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-file-menu,
-html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-file-submenu,
-html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-ext-popover,
-html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-progress-card,
-html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-rewind-bar,
-html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-rewind-notice,
-html[data-ag-cs-style][data-ag-cs-ui="apple"] [data-testid="title-menu-bar"] [role="menu"] {
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .ag-cs-ctx-popover,
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .ag-cs-effort-popover,
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .ag-cs-file-menu,
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .ag-cs-file-submenu,
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .ag-cs-ext-popover,
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .ag-cs-progress-card,
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .ag-cs-rewind-bar,
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .ag-cs-rewind-notice,
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] [data-testid="title-menu-bar"] [role="menu"] {
   border-radius: 18px !important;
   background: var(--ag-apple-popover-mat, var(--card)) !important;
   backdrop-filter: blur(32px) saturate(190%) !important;
@@ -5454,45 +5502,56 @@ html[data-ag-cs-style][data-ag-cs-ui="apple"] [data-testid="title-menu-bar"] [ro
     inset 0 1px 0 var(--ag-apple-rim-highlight, rgba(255, 255, 255, 0.14)) !important;
 }
 
-html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-ctx-popover,
-html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-effort-popover {
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .ag-cs-ctx-popover,
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .ag-cs-effort-popover {
   transform-origin: bottom center;
 }
-html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-ext-popover {
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .ag-cs-ext-popover {
   transform-origin: top right;
 }
-html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-file-menu,
-html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-file-submenu {
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .ag-cs-file-menu,
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .ag-cs-file-submenu {
   transform-origin: top left;
 }
-html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-progress-card,
-html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-rewind-bar {
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .ag-cs-progress-card,
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .ag-cs-rewind-bar {
   transform-origin: bottom center;
 }
 
-html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-hud-footer-chip,
-html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-ext-pill {
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .ag-cs-hud-footer-chip,
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .ag-cs-ext-pill {
   border-radius: 999px !important;
   border-color: var(--ag-apple-hairline-strong, var(--ag-cs-border-1)) !important;
   backdrop-filter: blur(18px) saturate(170%) !important;
   -webkit-backdrop-filter: blur(18px) saturate(170%) !important;
 }
 
-/* 19h. macOS System Settings Grouped Inset List (#ag-cs-settings-sec) */
-html[data-ag-cs-style][data-ag-cs-ui="apple"] #ag-cs-settings-sec h3 {
+/* Keep Dynamic Wallpaper surface-alpha adjustable when wp="global" is active */
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"][data-ag-cs-wp="global"] [data-testid="sidebar-split"] > div:first-child {
+  background-color: color-mix(in srgb, var(--ag-cs-sidebar, var(--sidebar)) var(--ag-cs-wp-surface-alpha, 76%), transparent) !important;
+}
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"][data-ag-cs-wp="global"][data-ag-cs-composer="on"] .surface-composer-card > div.relative.w-full {
+  background: color-mix(in srgb, var(--ag-cs-composer-bg, var(--card)) var(--ag-cs-wp-surface-alpha, 76%), transparent) !important;
+}
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"][data-ag-cs-wp="global"] .ag-cs-home-panel {
+  background: color-mix(in srgb, var(--ag-cs-canvas, var(--card)) min(90%, calc(var(--ag-cs-wp-surface-alpha, 76%) + 8%)), transparent) !important;
+}
+
+/* 19h. Grouped Inset Settings List (#ag-cs-settings-sec) */
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] #ag-cs-settings-sec h3 {
   font-size: 15px !important;
   font-weight: 650 !important;
   letter-spacing: -0.018em !important;
 }
 
-html[data-ag-cs-style][data-ag-cs-ui="apple"] #ag-cs-settings-sec .ag-cs-settings-subhead {
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] #ag-cs-settings-sec .ag-cs-settings-subhead {
   font-size: 11px !important;
   font-weight: 600 !important;
   letter-spacing: 0.025em !important;
   padding-left: 6px !important;
 }
 
-html[data-ag-cs-style][data-ag-cs-ui="apple"] #ag-cs-settings-sec .divide-y {
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] #ag-cs-settings-sec .divide-y {
   border-radius: 16px !important;
   background: var(--ag-apple-surface-mat, var(--card)) !important;
   border: 1px solid var(--ag-apple-hairline-strong, var(--border)) !important;
@@ -5501,7 +5560,7 @@ html[data-ag-cs-style][data-ag-cs-ui="apple"] #ag-cs-settings-sec .divide-y {
     inset 0 1px 0 var(--ag-apple-rim-subtle, rgba(255, 255, 255, 0.08)) !important;
 }
 
-html[data-ag-cs-style][data-ag-cs-ui="apple"] #ag-cs-settings-sec button[data-ag-cs-key] {
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] #ag-cs-settings-sec button[data-ag-cs-key] {
   border-radius: 999px !important;
   font-size: 12.5px !important;
   font-weight: 500 !important;
@@ -5509,67 +5568,67 @@ html[data-ag-cs-style][data-ag-cs-ui="apple"] #ag-cs-settings-sec button[data-ag
   transition: transform 100ms cubic-bezier(0.22, 1, 0.36, 1), background-color 140ms ease, color 140ms ease, box-shadow 140ms ease !important;
 }
 
-html[data-ag-cs-style][data-ag-cs-ui="apple"] #ag-cs-settings-sec button[data-ag-cs-key][aria-pressed="true"] {
-  background: var(--ag-apple-accent, var(--primary)) !important;
-  color: var(--ag-apple-accent-fg, #ffffff) !important;
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] #ag-cs-settings-sec button[data-ag-cs-key][aria-pressed="true"] {
+  background: var(--ag-apple-accent, var(--ag-cs-accent, var(--primary))) !important;
+  color: var(--ag-apple-accent-fg, var(--primary-foreground, #ffffff)) !important;
   font-weight: 600 !important;
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--ag-apple-accent, #0a84ff) 36%, transparent) !important;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--ag-apple-accent, var(--ag-cs-accent, var(--primary))) 36%, transparent) !important;
 }
 
 /* 19i. Instant Pointer-Down Tactile Press Feedback (10px Drag-Cancel Hysteresis) */
-html[data-ag-cs-style][data-ag-cs-ui="apple"] [data-ag-apple-pressed="1"] {
+html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] [data-ag-apple-pressed="1"] {
   transform: scale(0.968) !important;
   transition: transform 90ms ease-out !important;
 }
 
 /* 19j. Accessibility: Reduced Motion, Reduced Transparency & High Contrast */
 @media (prefers-reduced-motion: reduce) {
-  html[data-ag-cs-style][data-ag-cs-ui="apple"] [data-ag-apple-pressed="1"] {
+  html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] [data-ag-apple-pressed="1"] {
     transform: none !important;
   }
-  html[data-ag-cs-style][data-ag-cs-ui="apple"] [data-testid="conversation-row-sidebar"],
-  html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-home-stat,
-  html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-home-tab,
-  html[data-ag-cs-style][data-ag-cs-ui="apple"] .surface-composer-card > div.relative.w-full,
-  html[data-ag-cs-style][data-ag-cs-ui="apple"] .surface-composer-card [data-testid="send-button"] {
+  html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] [data-testid="conversation-row-sidebar"],
+  html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .ag-cs-home-stat,
+  html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .ag-cs-home-tab,
+  html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .surface-composer-card > div.relative.w-full,
+  html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .surface-composer-card [data-testid="send-button"] {
     transition: opacity 180ms ease, background-color 180ms ease, border-color 180ms ease !important;
   }
-  html[data-ag-cs-style][data-ag-cs-ui="apple"] .surface-composer-card [data-testid="send-button"]:not(:disabled):hover {
+  html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .surface-composer-card [data-testid="send-button"]:not(:disabled):hover {
     transform: none !important;
   }
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  html[data-ag-cs-style][data-ag-cs-ui="apple"] [data-testid="sidebar-split"] > div:first-child,
-  html[data-ag-cs-style][data-ag-cs-ui="apple"] [data-testid="pane-titlebar"],
-  html[data-ag-cs-style][data-ag-cs-ui="apple"] .surface-composer-card > div.relative.w-full,
-  html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-home-panel,
-  html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-ctx-popover,
-  html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-effort-popover,
-  html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-file-menu,
-  html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-file-submenu,
-  html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-ext-popover,
-  html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-progress-card,
-  html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-rewind-bar,
-  html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-hud-footer-chip,
-  html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-ext-pill {
+  html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] [data-testid="sidebar-split"] > div:first-child,
+  html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] [data-testid="pane-titlebar"],
+  html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .surface-composer-card > div.relative.w-full,
+  html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .ag-cs-home-panel,
+  html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .ag-cs-ctx-popover,
+  html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .ag-cs-effort-popover,
+  html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .ag-cs-file-menu,
+  html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .ag-cs-file-submenu,
+  html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .ag-cs-ext-popover,
+  html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .ag-cs-progress-card,
+  html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .ag-cs-rewind-bar,
+  html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .ag-cs-hud-footer-chip,
+  html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .ag-cs-ext-pill {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
     background-color: var(--card) !important;
   }
-  html[data-ag-cs-style][data-ag-cs-ui="apple"] [data-testid="sidebar-split"] > div:first-child {
+  html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] [data-testid="sidebar-split"] > div:first-child {
     background-color: var(--sidebar) !important;
   }
 }
 
 @media (prefers-contrast: more) {
-  html[data-ag-cs-style][data-ag-cs-ui="apple"] .surface-composer-card > div.relative.w-full,
-  html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-home-panel,
-  html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-ctx-popover,
-  html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-effort-popover,
-  html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-file-menu,
-  html[data-ag-cs-style][data-ag-cs-ui="apple"] .ag-cs-progress-card,
-  html[data-ag-cs-style][data-ag-cs-ui="apple"] #ag-cs-settings-sec .divide-y {
+  html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .surface-composer-card > div.relative.w-full,
+  html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .ag-cs-home-panel,
+  html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .ag-cs-ctx-popover,
+  html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .ag-cs-effort-popover,
+  html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .ag-cs-file-menu,
+  html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] .ag-cs-progress-card,
+  html[data-ag-cs-style][data-ag-cs-apple-fluid="on"] #ag-cs-settings-sec .divide-y {
     border-color: color-mix(in srgb, var(--foreground) 34%, transparent) !important;
   }
 }

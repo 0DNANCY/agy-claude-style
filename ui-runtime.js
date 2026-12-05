@@ -255,16 +255,22 @@
     const allowedPalettes = themeEngine?.ALL_PALETTE_IDS || ['obsidian', 'claude', 'nord', 'catppuccin', 'rosepine', 'tokyo', 'dracula', 'emerald', 'custom', 'host'];
     const palette = allowedPalettes.includes(cfg.palette) ? cfg.palette : 'obsidian';
     const uiTheme = cfg.uiTheme === 'apple' ? 'apple' : 'classic';
+    const appleFluidOn = uiTheme === 'apple' || cfg.appleFluid === true;
     const allowedAppleAccents = themeEngine?.APPLE_ACCENT_IDS || ['blue', 'purple', 'pink', 'orange', 'green', 'graphite'];
     const appleAccent = allowedAppleAccents.includes(cfg.appleAccent) ? cfg.appleAccent : 'blue';
     const lang = getLang();
     const prevUiTheme = html.getAttribute('data-ag-cs-ui');
+    const prevAppleFluid = html.getAttribute('data-ag-cs-apple-fluid');
     setAttrIfChanged(html, 'data-ag-cs-style', '1');
     setAttrIfChanged(html, 'data-ag-cs-ui', uiTheme);
     setAttrIfChanged(html, 'data-ag-cs-apple-accent', appleAccent);
+    setAttrIfChanged(html, 'data-ag-cs-apple-fluid', appleFluidOn ? 'on' : 'off');
     removeAttrIfPresent(html, 'data-ag-cs-fluid');
     removeAttrIfPresent(html, 'data-ag-cs-radius');
-    if (prevUiTheme && prevUiTheme !== uiTheme && typeof setTimeout === 'function') {
+    if (
+      ((prevUiTheme && prevUiTheme !== uiTheme) || (prevAppleFluid && prevAppleFluid !== (appleFluidOn ? 'on' : 'off'))) &&
+      typeof setTimeout === 'function'
+    ) {
       setAttrIfChanged(html, 'data-ag-apple-transition', '1');
       setTimeout(() => removeAttrIfPresent(html, 'data-ag-apple-transition'), 320);
     }
@@ -5638,6 +5644,18 @@
           ['graphite', ui.optAccentGraphite || 'Graphite'],
         ],
       },
+      appleFluid: {
+        key: 'appleFluid',
+        subRow: true,
+        condKey: 'uiTheme',
+        condNotVal: 'apple',
+        title: ui.setAppleFluidTitle || 'Fluid Spring & Layered Glass Engine',
+        desc: ui.setAppleFluidDesc || 'Enable Spring1D / projectMomentum / rubberband fluid physics, layered glass materials, optical typography, scroll-depth shadows & accessibility alongside Classic Studio palettes.',
+        opts: [
+          [true, ui.onLabel || 'On'],
+          [false, ui.offLabel || 'Off'],
+        ],
+      },
       language: {
         key: 'language',
         title: ui.setLanguageTitle || 'Interface Language',
@@ -6130,7 +6148,7 @@
       {
         id: 'appearance',
         title: ui.grpAppearance || 'Appearance & Layout',
-        keys: ['uiTheme', 'appleAccent', 'language', 'homeLayout', 'palette', 'fontPreset', 'fontWeight', 'glassEffect', 'wpMode', 'wpRippleOpacity', 'logoInk', 'sidebarRestyle', 'sidebarCompact', 'sidebarFoldEmpty', 'composerRestyle', 'compactChatLayout'],
+        keys: ['uiTheme', 'appleAccent', 'appleFluid', 'language', 'homeLayout', 'palette', 'fontPreset', 'fontWeight', 'glassEffect', 'wpMode', 'wpRippleOpacity', 'logoInk', 'sidebarRestyle', 'sidebarCompact', 'sidebarFoldEmpty', 'composerRestyle', 'compactChatLayout'],
       },
       {
         id: 'interaction',
@@ -7558,6 +7576,7 @@
           'data-ag-cs-style',
           'data-ag-cs-ui',
           'data-ag-cs-apple-accent',
+          'data-ag-cs-apple-fluid',
           'data-ag-apple-scrolled',
           'data-ag-apple-transition',
           'data-ag-cs-fluid',
