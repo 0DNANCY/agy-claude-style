@@ -189,27 +189,54 @@ Clawd is a dual-layer pixel companion driven by [crab-assets.js](crab-assets.js)
 <a id="quick-start"></a>
 ## 🚀 Quick Start
 
-Download the ZIP archive and matching `SHA256SUMS.txt` from [GitHub Releases](https://github.com/0DNANCY/agy-claude-style/releases). Verify the SHA-256 checksum, extract, and run the installer script from the extracted folder. The script validates the archive and manifest, stages atomically, and swaps into place. Restart Antigravity to load the new version.
+Install or upgrade with a single command (automatically fetches the official Release, verifies `SHA256SUMS.txt`, and preserves your `config.json` and `wallpapers/`). Restart Antigravity after installing or uninstalling.
 
-### 🪟 Windows
+### 🪟 Windows (PowerShell)
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath ../agy-claude-style-vX.Y.Z.zip
-.\install.ps1 -ArchivePath ../agy-claude-style-vX.Y.Z.zip
+# Install / Upgrade
+irm https://github.com/0DNANCY/agy-claude-style/releases/latest/download/install.ps1 | iex
+
 # Uninstall
-.\install.ps1 -Uninstall
+& ([scriptblock]::Create((irm https://github.com/0DNANCY/agy-claude-style/releases/latest/download/install.ps1))) -Uninstall
 ```
 
-### 🍎 macOS / 🐧 Linux
+### 🍎 macOS / 🐧 Linux (Bash)
 
 ```bash
-shasum -a 256 ../agy-claude-style-vX.Y.Z.zip
-bash install.sh --archive ../agy-claude-style-vX.Y.Z.zip
+# Install / Upgrade
+curl -fsSL https://github.com/0DNANCY/agy-claude-style/releases/latest/download/install.sh | bash
+
 # Uninstall
-bash install.sh --uninstall
+curl -fsSL https://github.com/0DNANCY/agy-claude-style/releases/latest/download/install.sh | bash -s -- --uninstall
 ```
 
-Installs and upgrades preserve your `config.json` and `wallpapers/` in the plugin data directory. On macOS/Linux, the installer requires Bash plus JSON parsing (Python 3 or Node.js) and ZIP extraction (`unzip` or Python 3).
+> [!NOTE]
+> **Why the one-liner remains secure:**
+> - **Immutable Release Source**: Fetches directly from official GitHub Release assets rather than the mutable `main` branch.
+> - **Truncated-Stream Guard**: `install.sh` wraps all execution inside `main "$@"` on the final line, so an interrupted download will not partially execute.
+> - **Automatic SHA-256 & Manifest Verification**: Enforces HTTPS/TLS 1.2+, verifies `SHA256SUMS.txt` and `plugin.json`, blocks Zip-Slip / symlinks / oversized archives, and swaps directories atomically.
+
+<details>
+<summary>🔐 <b>Offline Install / Manual SHA-256 Verification</b></summary>
+
+For offline environments or manual inspection before running, download `agy-claude-style-vX.Y.Z.zip`, `install.sh` / `install.ps1`, and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/0DNANCY/agy-claude-style/releases), verify checksums, and run:
+
+```powershell
+# Windows
+Get-FileHash -Algorithm SHA256 -LiteralPath .\agy-claude-style-vX.Y.Z.zip, .\install.ps1
+.\install.ps1 -ArchivePath .\agy-claude-style-vX.Y.Z.zip
+```
+
+```bash
+# macOS / Linux
+shasum -a 256 agy-claude-style-vX.Y.Z.zip install.sh
+bash install.sh --archive ./agy-claude-style-vX.Y.Z.zip
+```
+
+</details>
+
+On macOS/Linux, the installer requires Bash plus JSON parsing (Python 3 or Node.js) and ZIP extraction (`unzip` or Python 3).
 
 ---
 

@@ -190,27 +190,54 @@ Clawd 是由 [crab-assets.js](crab-assets.js) 与 [mascot-core.js](mascot-core.j
 <a id="快速开始"></a>
 ## 🚀 快速开始
 
-从 [GitHub Releases](https://github.com/0DNANCY/agy-claude-style/releases) 下载指定版本的 ZIP 和同一发布中的 `SHA256SUMS.txt`。核对 ZIP 的 SHA-256 后，解压并在解压目录运行对应的安装脚本。脚本会先验证归档和清单，完整暂存后切换目录。重启 Antigravity 后加载新版本。
+一行命令即可完成安装或升级（自动从官方 Release 拉取并校验 `SHA256SUMS.txt`，保留现有 `config.json` 与壁纸）。安装或卸载后，重启 Antigravity 生效。
 
-### 🪟 Windows
+### 🪟 Windows (PowerShell)
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath ../agy-claude-style-vX.Y.Z.zip
-.\install.ps1 -ArchivePath ../agy-claude-style-vX.Y.Z.zip
+# 安装 / 升级
+irm https://github.com/0DNANCY/agy-claude-style/releases/latest/download/install.ps1 | iex
+
 # 卸载
-.\install.ps1 -Uninstall
+& ([scriptblock]::Create((irm https://github.com/0DNANCY/agy-claude-style/releases/latest/download/install.ps1))) -Uninstall
 ```
 
-### 🍎 macOS / 🐧 Linux
+### 🍎 macOS / 🐧 Linux (Bash)
 
 ```bash
-shasum -a 256 ../agy-claude-style-vX.Y.Z.zip
-bash install.sh --archive ../agy-claude-style-vX.Y.Z.zip
+# 安装 / 升级
+curl -fsSL https://github.com/0DNANCY/agy-claude-style/releases/latest/download/install.sh | bash
+
 # 卸载
-bash install.sh --uninstall
+curl -fsSL https://github.com/0DNANCY/agy-claude-style/releases/latest/download/install.sh | bash -s -- --uninstall
 ```
 
-安装和升级会保留插件数据目录中的配置与壁纸。使用 macOS 或 Linux 安装脚本时，系统需要 Bash、Python 3 或 Node.js 提供的 JSON 读取能力，以及 unzip 或 Python 3 的 ZIP 解包能力。
+> [!NOTE]
+> **为什么一行命令依然安全？**
+> - **不可变 Release 来源**：直接从 GitHub Releases 正式产物下载，而非易变的 `main` 分支。
+> - **防流截断保护**：`install.sh` 将全部逻辑封装在末行 `main "$@"` 中，网络中途断开不会执行半截脚本。
+> - **自动 SHA-256 与清单校验**：脚本内部强制 HTTPS/TLS 1.2+，自动下载并核对 `SHA256SUMS.txt`、校验 `plugin.json`、拦截 Zip-Slip / 符号链接 / 异常体积包，并采用原子暂存切换目录。
+
+<details>
+<summary>🔐 <b>离线安装 / 先下载后手动核验 SHA-256</b></summary>
+
+如需完全离线或手动审计脚本与压缩包，可从 [GitHub Releases](https://github.com/0DNANCY/agy-claude-style/releases) 下载对应版本的 `agy-claude-style-vX.Y.Z.zip`、`install.sh` / `install.ps1` 与 `SHA256SUMS.txt`，核对哈希后执行：
+
+```powershell
+# Windows
+Get-FileHash -Algorithm SHA256 -LiteralPath .\agy-claude-style-vX.Y.Z.zip, .\install.ps1
+.\install.ps1 -ArchivePath .\agy-claude-style-vX.Y.Z.zip
+```
+
+```bash
+# macOS / Linux
+shasum -a 256 agy-claude-style-vX.Y.Z.zip install.sh
+bash install.sh --archive ./agy-claude-style-vX.Y.Z.zip
+```
+
+</details>
+
+使用 macOS 或 Linux 安装脚本时，系统需要 Bash、Python 3 或 Node.js 提供的 JSON 读取能力，以及 `unzip` 或 Python 3 的 ZIP 解包能力。
 
 ---
 

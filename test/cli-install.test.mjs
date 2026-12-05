@@ -263,3 +263,52 @@ test(
     }
   }
 );
+
+test(
+  'install.sh passes bash -n, supports piped stdin execution, and refuses to run when stream is truncated',
+  { skip: process.platform === 'win32' ? 'POSIX shell test runs on macOS/Linux' : false },
+  () => {
+    const shPath = path.join(ROOT_DIR, 'install.sh');
+    execFileSync('bash', ['-n', shPath], { encoding: 'utf8' });
+
+    const shSource = fs.readFileSync(shPath, 'utf8');
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-cs-sh-pipe-'));
+    const env = { ...process.env, AGY_CS_TEST_SYSTEM_ROOT: tmpRoot };
+    const zipPath = path.join(tmpRoot, 'pkg.zip');
+    const outTruncated = path.join(tmpRoot, 'truncated.json');
+    const outPiped = path.join(tmpRoot, 'piped.json');
+    const pluginDir = path.join(tmpRoot, '.gemini', 'config', 'plugins', 'agy-claude-style');
+
+    try {
+      // 1. Truncated stream (missing final `main "$@"`) must not execute anything
+      const truncated = shSource.slice(0, Math.floor(shSource.length * 0.8));
+      try {
+        execFileSync('bash', ['-s', '--', '--status', '--out', outTruncated, '--silent'], {
+          input: truncated,
+          env,
+          encoding: 'utf8',
+          stdio: ['pipe', 'pipe', 'pipe'],
+        });
+      } catch {
+        // Syntax error on truncated function/block is also acceptable as long as nothing ran
+      }
+      assert.equal(fs.existsSync(outTruncated), false);
+      assert.equal(fs.existsSync(pluginDir), false);
+
+      // 2. Full script piped over stdin (`curl ... | bash -s -- ...`) executes cleanly
+      buildPackage({ rootDir: ROOT_DIR, outputPath: zipPath, version: cdp.PLUGIN_VERSION });
+      execFileSync('bash', ['-s', '--', '--archive', zipPath, '--out', outPiped, '--silent'], {
+        input: shSource,
+        env,
+        encoding: 'utf8',
+      });
+      const ins = JSON.parse(fs.readFileSync(outPiped, 'utf8'));
+      assert.equal(ins.ok, true);
+      assert.equal(ins.pluginEnabled, true);
+      assert.ok(fs.existsSync(path.join(pluginDir, 'plugin.json')));
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  }
+);
+

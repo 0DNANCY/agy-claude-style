@@ -1,5 +1,5 @@
 # AGY Claude Style - Windows installer, updater and uninstaller.
-# Run the script from a verified release archive. Git and Node.js are optional.
+# Run directly or via: irm https://github.com/0DNANCY/agy-claude-style/releases/latest/download/install.ps1 | iex
 [CmdletBinding()]
 param(
   [switch]$Uninstall,
@@ -313,8 +313,38 @@ function Resolve-ReleaseVersion([string]$RequestedVersion) {
   $headers = @{ 'User-Agent' = 'agy-claude-style-installer/4.0.0' }
   $tag = $RequestedVersion
   if (-not $tag) {
-    $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$RepoOwner/$RepoName/releases/latest" -Headers $headers -TimeoutSec 10
-    $tag = [string]$rel.tag_name
+    try {
+      $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$RepoOwner/$RepoName/releases/latest" -Headers $headers -TimeoutSec 10
+      $tag = [string]$rel.tag_name
+    } catch {
+      $tag = ''
+    }
+    if (-not $tag) {
+      $req = [System.Net.HttpWebRequest]::Create("https://github.com/$RepoOwner/$RepoName/releases/latest")
+      $req.Method = 'HEAD'
+      $req.AllowAutoRedirect = $false
+      $req.Timeout = 10000
+      $req.UserAgent = 'agy-claude-style-installer/4.0.0'
+      try {
+        $resp = $req.GetResponse()
+        try {
+          $loc = $resp.Headers['Location']
+          if ($loc -match '/releases/tag/([^/?#]+)') { $tag = $Matches[1] }
+        } finally {
+          $resp.Close()
+        }
+      } catch [System.Net.WebException] {
+        $resp = $_.Exception.Response
+        if ($resp) {
+          try {
+            $loc = $resp.Headers['Location']
+            if ($loc -match '/releases/tag/([^/?#]+)') { $tag = $Matches[1] }
+          } finally {
+            $resp.Close()
+          }
+        }
+      }
+    }
   }
   if ($tag -notmatch '^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$') { throw 'Invalid release version' }
   return $tag.TrimStart('v')
@@ -393,11 +423,6 @@ function Install-VerifiedPayload([string]$Target, [string]$ExpectedVersion) {
     if ($manifest.name -ne $PluginName -or -not $manifest.version -or
       ($ExpectedVersion -and $manifest.version -ne $ExpectedVersion.TrimStart('v'))) {
       throw 'Plugin manifest does not match the selected version'
-    }
-    if ($old -and -not $SourceDir) {
-      $oldVersion = [version](($old.version -split '-')[0])
-      $incomingVersion = [version](($manifest.version -split '-')[0])
-      if ($incomingVersion -lt $oldVersion) { throw 'Plugin downgrade is not allowed' }
     }
     foreach ($file in @('mcp_config.json', 'plugin/mcp-host.js', 'cdp.js', 'inject.js', 'ui-runtime.js', 'sidecars/panel/sidecar.json', 'sidecars/panel/main.mjs')) {
       if (-not (Test-Path -LiteralPath (Join-Path $stage $file) -PathType Leaf)) { throw "Missing plugin file $file" }

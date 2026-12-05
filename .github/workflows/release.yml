@@ -97,10 +97,13 @@ jobs:
           set -euo pipefail
           mkdir -p release-assets
           node scripts/build-package.mjs --version "$VERSION" --out "release-assets/$PKG_FILE"
+          cp install.sh install.ps1 release-assets/
           cd release-assets
           test -f "$PKG_FILE" || { echo "::error::Missing package archive: $PKG_FILE"; exit 1; }
-          sha256sum "$PKG_FILE" > SHA256SUMS.txt
-          ls -lh "$PKG_FILE"
+          test -f install.sh || { echo "::error::Missing install.sh"; exit 1; }
+          test -f install.ps1 || { echo "::error::Missing install.ps1"; exit 1; }
+          sha256sum "$PKG_FILE" install.sh install.ps1 > SHA256SUMS.txt
+          ls -lh "$PKG_FILE" install.sh install.ps1
           cat SHA256SUMS.txt
 
       - name: Prepare Release notes
@@ -110,11 +113,21 @@ jobs:
         run: |
           set -euo pipefail
           cat > release-notes.md <<EOF
-          ## 安装与升级
+          ## 安装与升级 / Install & Upgrade
 
-          下载此版本的 ZIP 和对应的 SHA256SUMS.txt，核对摘要后解压。Windows 运行压缩包中的 install.ps1，macOS 或 Linux 运行 install.sh，传入已核验的 ZIP。重启 Antigravity 后加载插件。
+          **Windows (PowerShell)**
+          \`\`\`powershell
+          irm https://github.com/0DNANCY/agy-claude-style/releases/download/${TAG}/install.ps1 | iex
+          \`\`\`
 
-          ### 🔐 SHA256 Checksum (\`${PKG_FILE}\`)
+          **macOS / Linux (Bash)**
+          \`\`\`bash
+          curl -fsSL https://github.com/0DNANCY/agy-claude-style/releases/download/${TAG}/install.sh | bash
+          \`\`\`
+
+          安装脚本会自动下载此版本的 ZIP 并通过 \`SHA256SUMS.txt\` 校验完整性，重启 Antigravity 后加载插件。
+
+          ### 🔐 SHA256 Checksums
           \`\`\`text
           EOF
           cat release-assets/SHA256SUMS.txt >> release-notes.md

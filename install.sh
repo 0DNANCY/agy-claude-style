@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # AGY Claude Style - macOS and Linux installer, updater and uninstaller.
-# Run the script from a verified release archive.
+# Run directly or via: curl -fsSL https://github.com/0DNANCY/agy-claude-style/releases/latest/download/install.sh | bash
 set -euo pipefail
 
 PLUGIN_NAME="agy-claude-style"
@@ -17,21 +17,11 @@ SOURCE_DIR=""
 OUT_FILE=""
 JSON_OUT=0
 SILENT=0
-
-while [ "$#" -gt 0 ]; do
-  case "$1" in
-    --uninstall|uninstall) MODE="uninstall"; shift ;;
-    --status|status) MODE="status"; shift ;;
-    --version) REQ_VERSION="${2:-}"; shift 2 ;;
-    --install-dir) INSTALL_DIR="${2:-}"; shift 2 ;;
-    --archive) ARCHIVE_PATH="${2:-}"; shift 2 ;;
-    --source-dir) SOURCE_DIR="${2:-}"; shift 2 ;;
-    --out) OUT_FILE="${2:-}"; shift 2 ;;
-    --json) JSON_OUT=1; shift ;;
-    --silent|-s) SILENT=1; shift ;;
-    *) shift ;;
-  esac
-done
+GEMINI_DIR=""
+PLUGIN_DATA_DIR=""
+AG_CONFIG_PATH=""
+JSON_BIN="none"
+CURL_HTTPS_FLAGS=(-fsSL)
 
 is_sandbox() {
   [ -n "${AGY_CS_TEST_SYSTEM_ROOT:-}" ]
@@ -48,11 +38,6 @@ resolve_gemini_dir() {
   fi
   printf '%s/.gemini' "$HOME"
 }
-
-GEMINI_DIR="$(resolve_gemini_dir)"
-[ -n "$INSTALL_DIR" ] || INSTALL_DIR="${GEMINI_DIR}/config/plugins/${PLUGIN_NAME}"
-PLUGIN_DATA_DIR="${GEMINI_DIR}/antigravity/plugin_data/${PLUGIN_NAME}"
-AG_CONFIG_PATH="${GEMINI_DIR}/config/config.json"
 
 resolve_legacy_dir() {
   if [ -n "${AGY_CS_TEST_SYSTEM_ROOT:-}" ]; then
@@ -73,8 +58,6 @@ json_tool() {
     echo "none"
   fi
 }
-
-JSON_BIN="$(json_tool)"
 
 strip_deprecated_copy_config() {
   local src="$1" dst="$2"
@@ -331,14 +314,26 @@ copy_source_dir() {
 resolve_release_version() {
   local tag="$REQ_VERSION"
   if [ -z "$tag" ]; then
-    local body
-    body="$(curl -fsSL --max-time 15 -H 'User-Agent: agy-claude-style-installer' \
-      "https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/releases/latest")"
-    case "$JSON_BIN" in
-      python3) tag="$(printf '%s' "$body" | python3 -c 'import json,sys; print(json.load(sys.stdin)["tag_name"])')" ;;
-      node) tag="$(printf '%s' "$body" | node -e 'console.log(JSON.parse(require("fs").readFileSync(0,"utf8")).tag_name)')" ;;
-      *) echo '[!] A JSON parser is required to select the latest release. Set --version explicitly.' >&2; return 1 ;;
-    esac
+    local body=""
+    if body="$(curl "${CURL_HTTPS_FLAGS[@]}" --max-time 15 -H 'User-Agent: agy-claude-style-installer' \
+      "https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/releases/latest" 2>/dev/null)" && [ -n "$body" ]; then
+      case "$JSON_BIN" in
+        python3) tag="$(printf '%s' "$body" | python3 -c 'import json,sys; print(json.load(sys.stdin)["tag_name"])' 2>/dev/null || true)" ;;
+        node) tag="$(printf '%s' "$body" | node -e 'console.log(JSON.parse(require("fs").readFileSync(0,"utf8")).tag_name)' 2>/dev/null || true)" ;;
+      esac
+    fi
+    if [ -z "$tag" ]; then
+      local effective_url=""
+      effective_url="$(curl "${CURL_HTTPS_FLAGS[@]}" --max-time 15 -H 'User-Agent: agy-claude-style-installer' \
+        -o /dev/null -w '%{url_effective}' "https://github.com/$REPO_OWNER/$REPO_NAME/releases/latest" 2>/dev/null || true)"
+      if [[ "$effective_url" == */releases/tag/* ]]; then
+        tag="${effective_url##*/}"
+      fi
+    fi
+    if [ -z "$tag" ]; then
+      echo '[!] Failed to resolve latest release version. Set --version explicitly.' >&2
+      return 1
+    fi
   fi
   if [[ ! "$tag" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
     echo '[!] Invalid release version' >&2
@@ -411,7 +406,7 @@ install_verified_payload() (
       expected="$(resolve_release_version)"
       asset="agy-claude-style-v$expected.zip"
       release="https://github.com/$REPO_OWNER/$REPO_NAME/releases/download/v$expected"
-      checksums="$(curl -fsSL --max-time 30 --max-filesize 65536 "$release/SHA256SUMS.txt")"
+      checksums="$(curl "${CURL_HTTPS_FLAGS[@]}" --max-time 30 --max-filesize 65536 "$release/SHA256SUMS.txt")"
       local sha
       sha="$(printf '%s\n' "$checksums" | awk -v name="$asset" '$2 == name || $2 == "*" name {print tolower($1)}')"
       if [[ ! "$sha" =~ ^[a-f0-9]{64}$ ]]; then
@@ -419,7 +414,7 @@ install_verified_payload() (
         return 1
       fi
       archive="$stage/$asset"
-      curl -fsSL --max-time 60 --max-filesize 67108864 "$release/$asset" -o "$archive"
+      curl "${CURL_HTTPS_FLAGS[@]}" --max-time 60 --max-filesize 67108864 "$release/$asset" -o "$archive"
       if command -v sha256sum >/dev/null 2>&1; then
         actual="$(sha256sum "$archive" | awk '{print $1}')"
       else
@@ -472,79 +467,116 @@ emit_json_out() {
   fi
 }
 
-if [ "$MODE" = "status" ]; then
-  INSTALLED="false"
-  [ -f "${INSTALL_DIR}/plugin.json" ] && INSTALLED="true"
+require_arg() {
+  if [ "$#" -lt 2 ] || [ -z "${2:-}" ]; then
+    echo "[!] Missing value for $1" >&2
+    exit 1
+  fi
+}
+
+main() {
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --uninstall|uninstall) MODE="uninstall"; shift ;;
+      --status|status) MODE="status"; shift ;;
+      --version) require_arg "$@"; REQ_VERSION="$2"; shift 2 ;;
+      --install-dir) require_arg "$@"; INSTALL_DIR="$2"; shift 2 ;;
+      --archive) require_arg "$@"; ARCHIVE_PATH="$2"; shift 2 ;;
+      --source-dir) require_arg "$@"; SOURCE_DIR="$2"; shift 2 ;;
+      --out) require_arg "$@"; OUT_FILE="$2"; shift 2 ;;
+      --json) JSON_OUT=1; shift ;;
+      --silent|-s) SILENT=1; shift ;;
+      *) shift ;;
+    esac
+  done
+
+  GEMINI_DIR="$(resolve_gemini_dir)"
+  [ -n "$INSTALL_DIR" ] || INSTALL_DIR="${GEMINI_DIR}/config/plugins/${PLUGIN_NAME}"
+  PLUGIN_DATA_DIR="${GEMINI_DIR}/antigravity/plugin_data/${PLUGIN_NAME}"
+  AG_CONFIG_PATH="${GEMINI_DIR}/config/config.json"
+  JSON_BIN="$(json_tool)"
+  if command -v curl >/dev/null 2>&1 && { curl --help all 2>/dev/null | grep -q -- '--proto' || curl --help 2>/dev/null | grep -q -- '--proto'; }; then
+    CURL_HTTPS_FLAGS=(--proto '=https' --tlsv1.2 -fsSL)
+  else
+    CURL_HTTPS_FLAGS=(-fsSL)
+  fi
+
+  if [ "$MODE" = "status" ]; then
+    INSTALLED="false"
+    [ -f "${INSTALL_DIR}/plugin.json" ] && INSTALLED="true"
+    VER="$(read_installed_version)"
+    ENABLED="$(read_plugin_enabled)"
+    HAS_CFG="false"; [ -f "${PLUGIN_DATA_DIR}/config.json" ] && HAS_CFG="true"
+    HAS_WP="false"; [ -d "${PLUGIN_DATA_DIR}/wallpapers" ] && HAS_WP="true"
+    JSON_PAYLOAD="{\"ok\":true,\"mode\":\"status\",\"installed\":${INSTALLED},\"installedVersion\":\"${VER}\",\"pluginEnabled\":${ENABLED},\"installDir\":\"${INSTALL_DIR}\",\"pluginDataDir\":\"${PLUGIN_DATA_DIR}\",\"hasConfig\":${HAS_CFG},\"hasWallpapersDir\":${HAS_WP}}"
+    emit_json_out "$JSON_PAYLOAD"
+    if [ "$SILENT" -eq 0 ]; then
+      if [ "$JSON_OUT" -eq 1 ]; then
+        printf '%s\n' "$JSON_PAYLOAD"
+      else
+        echo "AGY Claude Style: ${INSTALLED} (version=${VER:-none}, enabled=${ENABLED})"
+        echo "  Plugin Dir: ${INSTALL_DIR}"
+        echo "  Data Dir:   ${PLUGIN_DATA_DIR}"
+      fi
+    fi
+    return 0
+  fi
+
+  if [ "$MODE" = "uninstall" ]; then
+    set_plugin_enabled_in_config "false"
+    LEGACY_CLEANED="$(cleanup_legacy_artifacts)"
+    rm -rf "$INSTALL_DIR"
+    ENABLED="$(read_plugin_enabled)"
+    JSON_PAYLOAD="{\"ok\":true,\"mode\":\"uninstall\",\"installDir\":\"${INSTALL_DIR}\",\"pluginDataDir\":\"${PLUGIN_DATA_DIR}\",\"legacyCleaned\":${LEGACY_CLEANED},\"pluginEnabled\":${ENABLED},\"lsHotReloaded\":false,\"requiresRestart\":true}"
+    emit_json_out "$JSON_PAYLOAD"
+    if [ "$SILENT" -eq 0 ]; then
+      if [ "$JSON_OUT" -eq 1 ]; then
+        printf '%s\n' "$JSON_PAYLOAD"
+      else
+        echo "[OK] Uninstalled AGY Claude Style from ${INSTALL_DIR}"
+        echo "     User data preserved at ${PLUGIN_DATA_DIR}"
+        echo "     Restart Antigravity to apply the removal."
+      fi
+    fi
+    return 0
+  fi
+
+  FILE_COUNT="$(install_verified_payload)"
+  mkdir -p "$PLUGIN_DATA_DIR"
+  ACTIVE_CFG="${PLUGIN_DATA_DIR}/config.json"
+  LEGACY_CFG="$(resolve_legacy_dir)/config.json"
+  PRESERVED="false"
+  MIGRATED="false"
+  if [ -f "$ACTIVE_CFG" ]; then
+    strip_deprecated_copy_config "$ACTIVE_CFG" "$ACTIVE_CFG" || true
+    PRESERVED="true"
+  elif [ -f "$LEGACY_CFG" ]; then
+    if strip_deprecated_copy_config "$LEGACY_CFG" "$ACTIVE_CFG"; then
+      MIGRATED="true"
+      PRESERVED="true"
+    fi
+  fi
+
+  LEGACY_CLEANED="$(cleanup_legacy_artifacts)"
+
+  if [ ! -f "$ACTIVE_CFG" ] && [ -f "${INSTALL_DIR}/config.example.json" ]; then
+    cp "${INSTALL_DIR}/config.example.json" "$ACTIVE_CFG"
+  fi
+
+  set_plugin_enabled_in_config "true"
   VER="$(read_installed_version)"
   ENABLED="$(read_plugin_enabled)"
-  HAS_CFG="false"; [ -f "${PLUGIN_DATA_DIR}/config.json" ] && HAS_CFG="true"
-  HAS_WP="false"; [ -d "${PLUGIN_DATA_DIR}/wallpapers" ] && HAS_WP="true"
-  JSON_PAYLOAD="{\"ok\":true,\"mode\":\"status\",\"installed\":${INSTALLED},\"installedVersion\":\"${VER}\",\"pluginEnabled\":${ENABLED},\"installDir\":\"${INSTALL_DIR}\",\"pluginDataDir\":\"${PLUGIN_DATA_DIR}\",\"hasConfig\":${HAS_CFG},\"hasWallpapersDir\":${HAS_WP}}"
+
+  JSON_PAYLOAD="{\"ok\":true,\"mode\":\"install\",\"version\":\"${VER}\",\"installDir\":\"${INSTALL_DIR}\",\"pluginDataDir\":\"${PLUGIN_DATA_DIR}\",\"configPath\":\"${ACTIVE_CFG}\",\"preservedExistingConfig\":${PRESERVED},\"migratedLegacyConfig\":${MIGRATED},\"legacyCleaned\":${LEGACY_CLEANED},\"pluginEnabled\":${ENABLED},\"lsHotReloaded\":false,\"requiresRestart\":true,\"fileCount\":${FILE_COUNT}}"
   emit_json_out "$JSON_PAYLOAD"
   if [ "$SILENT" -eq 0 ]; then
     if [ "$JSON_OUT" -eq 1 ]; then
       printf '%s\n' "$JSON_PAYLOAD"
     else
-      echo "AGY Claude Style: ${INSTALLED} (version=${VER:-none}, enabled=${ENABLED})"
-      echo "  Plugin Dir: ${INSTALL_DIR}"
-      echo "  Data Dir:   ${PLUGIN_DATA_DIR}"
+      echo "[OK] Installed AGY Claude Style v${VER:-?} (${FILE_COUNT} files) -> ${INSTALL_DIR}"
+      echo "     Restart Antigravity to load the plugin."
     fi
   fi
-  exit 0
-fi
+}
 
-if [ "$MODE" = "uninstall" ]; then
-  set_plugin_enabled_in_config "false"
-  LEGACY_CLEANED="$(cleanup_legacy_artifacts)"
-  rm -rf "$INSTALL_DIR"
-  ENABLED="$(read_plugin_enabled)"
-  JSON_PAYLOAD="{\"ok\":true,\"mode\":\"uninstall\",\"installDir\":\"${INSTALL_DIR}\",\"pluginDataDir\":\"${PLUGIN_DATA_DIR}\",\"legacyCleaned\":${LEGACY_CLEANED},\"pluginEnabled\":${ENABLED},\"lsHotReloaded\":false,\"requiresRestart\":true}"
-  emit_json_out "$JSON_PAYLOAD"
-  if [ "$SILENT" -eq 0 ]; then
-    if [ "$JSON_OUT" -eq 1 ]; then
-      printf '%s\n' "$JSON_PAYLOAD"
-    else
-      echo "[OK] Uninstalled AGY Claude Style from ${INSTALL_DIR}"
-      echo "     User data preserved at ${PLUGIN_DATA_DIR}"
-      echo "     Restart Antigravity to apply the removal."
-    fi
-  fi
-  exit 0
-fi
-
-FILE_COUNT="$(install_verified_payload)"
-mkdir -p "$PLUGIN_DATA_DIR"
-ACTIVE_CFG="${PLUGIN_DATA_DIR}/config.json"
-LEGACY_CFG="$(resolve_legacy_dir)/config.json"
-PRESERVED="false"
-MIGRATED="false"
-if [ -f "$ACTIVE_CFG" ]; then
-  strip_deprecated_copy_config "$ACTIVE_CFG" "$ACTIVE_CFG" || true
-  PRESERVED="true"
-elif [ -f "$LEGACY_CFG" ]; then
-  if strip_deprecated_copy_config "$LEGACY_CFG" "$ACTIVE_CFG"; then
-    MIGRATED="true"
-    PRESERVED="true"
-  fi
-fi
-
-LEGACY_CLEANED="$(cleanup_legacy_artifacts)"
-
-if [ ! -f "$ACTIVE_CFG" ] && [ -f "${INSTALL_DIR}/config.example.json" ]; then
-  cp "${INSTALL_DIR}/config.example.json" "$ACTIVE_CFG"
-fi
-
-set_plugin_enabled_in_config "true"
-VER="$(read_installed_version)"
-ENABLED="$(read_plugin_enabled)"
-
-JSON_PAYLOAD="{\"ok\":true,\"mode\":\"install\",\"version\":\"${VER}\",\"installDir\":\"${INSTALL_DIR}\",\"pluginDataDir\":\"${PLUGIN_DATA_DIR}\",\"configPath\":\"${ACTIVE_CFG}\",\"preservedExistingConfig\":${PRESERVED},\"migratedLegacyConfig\":${MIGRATED},\"legacyCleaned\":${LEGACY_CLEANED},\"pluginEnabled\":${ENABLED},\"lsHotReloaded\":false,\"requiresRestart\":true,\"fileCount\":${FILE_COUNT}}"
-emit_json_out "$JSON_PAYLOAD"
-if [ "$SILENT" -eq 0 ]; then
-  if [ "$JSON_OUT" -eq 1 ]; then
-    printf '%s\n' "$JSON_PAYLOAD"
-  else
-    echo "[OK] Installed AGY Claude Style v${VER:-?} (${FILE_COUNT} files) -> ${INSTALL_DIR}"
-    echo "     Restart Antigravity to load the plugin."
-  fi
-fi
+main "$@"
