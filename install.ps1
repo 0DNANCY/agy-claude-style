@@ -408,8 +408,9 @@ function Install-VerifiedPayload([string]$Target, [string]$ExpectedVersion) {
         $ExpectedVersion = Resolve-ReleaseVersion $ExpectedVersion
         $asset = "agy-claude-style-v$ExpectedVersion.zip"
         $release = "https://github.com/$RepoOwner/$RepoName/releases/download/v$ExpectedVersion"
-        $text = (Invoke-WebRequest -Uri "$release/SHA256SUMS.txt" -UseBasicParsing -TimeoutSec 30).Content
-        $hashes = @([regex]::Matches([string]$text, "(?mi)^([0-9a-f]{64})[ \t]+\*?$([regex]::Escape($asset))\r?$"))
+        $resp = Invoke-WebRequest -Uri "$release/SHA256SUMS.txt" -UseBasicParsing -TimeoutSec 30
+        $text = if ($resp.Content -is [byte[]]) { [System.Text.Encoding]::UTF8.GetString($resp.Content) } else { [string]$resp.Content }
+        $hashes = @([regex]::Matches($text, "(?mi)^([0-9a-f]{64})[ \t]+\*?$([regex]::Escape($asset))\r?$"))
         if ($hashes.Count -ne 1) { throw 'Official release checksum is missing or ambiguous' }
         Invoke-WebRequest -Uri "$release/$asset" -OutFile $download -UseBasicParsing -TimeoutSec 60
         if ((Get-FileHash -LiteralPath $download -Algorithm SHA256).Hash -ine $hashes[0].Groups[1].Value) {

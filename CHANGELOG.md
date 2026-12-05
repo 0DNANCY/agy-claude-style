@@ -2,6 +2,15 @@
 
 All notable changes to **AGY Claude Style (`agy-claude-style`)** are documented in this file.
 
+## [v4.2.2] - 2026-12-05
+
+### 🐛 修复
+- **Windows PowerShell 5.1 校验解析修复（`install.ps1`）**：修复 GitHub Releases 以 `application/octet-stream` 返回 `SHA256SUMS.txt` 时，`Invoke-WebRequest` 的 `.Content` 为 `byte[]` 导致校验匹配失败的问题。
+
+**Full Changelog**: https://github.com/0DNANCY/agy-claude-style/compare/v4.2.1...v4.2.2
+
+---
+
 ## [v4.2.1] - 2026-12-05
 
 ### 🚀 一行命令安全安装与脚本加固
