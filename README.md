@@ -1,3 +1,7 @@
+<p align="right">
+  <strong>简体中文</strong> · <a href="README.en_US.md">English (US)</a>
+</p>
+
 > [!NOTE]
 > 圆环、配额浮窗和控制室显示 Antigravity 客户端已加载的额度。客户端状态变化时，可见界面会自动更新。浮窗和控制室显示插件观察到快照的本地时间。需要核对额度时，可打开 Antigravity 的「设置 → 模型」。
 >
