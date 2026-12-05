@@ -194,21 +194,29 @@ Clawd 是由 [crab-assets.js](crab-assets.js) 与 [mascot-core.js](mascot-core.j
 
 ### 🪟 Windows (PowerShell)
 
-```powershell
-# 安装 / 升级
-irm https://github.com/0DNANCY/agy-claude-style/releases/latest/download/install.ps1 | iex
+**安装 / 升级**
 
-# 卸载
+```powershell
+irm https://github.com/0DNANCY/agy-claude-style/releases/latest/download/install.ps1 | iex
+```
+
+**卸载**
+
+```powershell
 & ([scriptblock]::Create((irm https://github.com/0DNANCY/agy-claude-style/releases/latest/download/install.ps1))) -Uninstall
 ```
 
 ### 🍎 macOS / 🐧 Linux (Bash)
 
-```bash
-# 安装 / 升级
-curl -fsSL https://github.com/0DNANCY/agy-claude-style/releases/latest/download/install.sh | bash
+**安装 / 升级**
 
-# 卸载
+```bash
+curl -fsSL https://github.com/0DNANCY/agy-claude-style/releases/latest/download/install.sh | bash
+```
+
+**卸载**
+
+```bash
 curl -fsSL https://github.com/0DNANCY/agy-claude-style/releases/latest/download/install.sh | bash -s -- --uninstall
 ```
 
