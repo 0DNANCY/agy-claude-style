@@ -2,6 +2,33 @@
 
 All notable changes to **AGY Claude Style (`agy-claude-style`)** are documented in this file.
 
+## [v4.2.0] - 2026-12-05
+
+`v4.2.0` 新增 **零风控官方 Lifecycle Hooks 护栏套件、Prompt Cache 热度与控制室场景预设、Clawd 6 套沉睡精灵唤醒与全套彩蛋互动**，并完成 **被动配额快照迁移与后台遥测线程优化、AI 输出与审阅 Diff 翻译保护、控制室全量英文界面本地化**（[#35](https://github.com/0DNANCY/agy-claude-style/pull/35)、[#36](https://github.com/0DNANCY/agy-claude-style/pull/36)、[#37](https://github.com/0DNANCY/agy-claude-style/pull/37)）。
+
+### 🛡️ 零风控 Lifecycle Hooks 护栏与隐式快照
+- **官方 Hooks 套件（`hooks.json` + `hooks/cockpit-hook.mjs`）**：
+  - **失控重试熔断器（`loopBreakerEnabled` / `loopBreakerThreshold`）**：`PostToolUse` 追踪同会话连续同类报错，达到阈值（默认 `3` 次）后在 `PreInvocation` 自动注入提示并暂停重试，防止死循环烧额度。
+  - **非侵入式 Git 隐式快照（`gitShadowCheckpoint`）**：回合前通过 `git stash create` 生成悬空树快照并去重，不污染 `git status` 或 `refs/stash`，支持在控制室看板只读查看 `git show --stat` 变更摘要。
+  - **测试红转绿检测与 0-Token 内联状态条（`hookInlineStatus`）**：全程严格 Fail-Open，零外部依赖、零主动配额/凭据探测。
+
+### 📊 被动配额快照、后台遥测与压缩后 HUD 修复
+- **被动配额与后台遥测（`sidecars/panel/lib/telemetry-worker.mjs`）**：移除主动配额 RPC 轮询与凭据发现，改为消费 Antigravity 客户端已加载快照（`readClientQuotaSnapshot`）；看板日志聚合移入后台线程并支持分页快照复用、日志覆盖率提示与本地 Prompt Cache 热度/TTL 展示。
+- **压缩后上下文明细隔离（`usage-core.js` / `ui-runtime.js`）**：按检查点边界过滤旧 `tokenBreakdown` 快照，等待新明细时显示提示；修复 Windows 原生下拉菜单在深浅主题切换时的配色问题。
+- **安装器与更新器加固**：CLI / `install.ps1` / `install.sh` 支持跨进程锁与原子目录切换失败回退，在线更新校验发布版 SHA-256 与目标版本。
+
+### 🦀 Clawd 像素螃蟹唤醒与控制室场景预设
+- **唤醒 6 套闲置精灵图 & 彩蛋引擎（`mascot-core.js` / `pet-eggs.js` / `sidecars/panel/ui/pet-stage.js`）**：修复 `waking` 死代码并接线 `building` / `conducting` / `compacting` / `notification` / `music`；新增摸头顺毛、投喂加速、Konami 迪斯科、高危命令冒冷汗、节日头饰、零肝度 SVG 衣橱与零 CDP 控制室副驾舞台。
+- **3 档场景预设（`sidecars/panel/ui/control-tab.js`）**：提供 `🎯 Focus 极简` / `🎛 驾驶舱` / `✨ Studio 氛围` 一键切换。
+
+### 🌐 多语言本地化与翻译保护
+- **保护 AI 输出与代码审阅文本（`i18n-core.js`）**：保护流式思考块（`.cursor-edit`）、`[data-markdown-root]`、Shiki Diff 行（`.code-line`、`[data-diff-type]`）与审阅评论不被自动翻译误替换，同时保留嵌套 UI 按钮翻译。
+- **完整英文界面支持**：补齐 `UI_TABLE` 48 个缺失词条，实现控制室 3 个页签（含新看板与护栏模块）的中英动态无缝切换。
+
+**Full Changelog**: https://github.com/0DNANCY/agy-claude-style/compare/v4.1.0...v4.2.0
+
+---
+
 ## [v4.1.0] - 2026-11-28
 
 `v4.1.0` 新增 **插件内在线检查更新与热重载升级、控制室极简重构与外置联动跳转、动态壁纸首页字符波纹透明度/全量还原默认设置、上下文模型名完整展示**，同时修复自签回环端口 / TUN 代理导致的控制室 `HTTP 500`，并将 GitHub Actions 精简为纯源码极速打包工作流（[#29](https://github.com/0DNANCY/agy-claude-style/pull/29)）。
