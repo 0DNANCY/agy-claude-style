@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fetchSubagentTree, normalizeChildSubagent } from '../sidecars/panel/lib/subagent-tree.mjs';
 
 test('normalizeChildSubagent classifies Swarm workers and subagents with state', () => {
@@ -40,61 +43,30 @@ test('normalizeChildSubagent classifies Swarm workers and subagents with state',
   assert.equal(subChild.state, 'done');
 });
 
-test('fetchSubagentTree builds parent -> subagent tree from LS RPCs', async () => {
-  const calls = [];
-  const fakeFetch = async (url, init) => {
-    const body = JSON.parse(init.body || '{}');
-    calls.push({ url, headers: init.headers, body });
-    if (url.endsWith('/product.v1.ConversationService/ListConversations') && body.parentConversationId === 'conv-main') {
-      return {
-        ok: true,
-        async json() {
-          return {
-            conversations: [
-              { id: 'sub-1', state: { runState: 'RUN_STATE_RUNNING' }, annotations: { title: 'Helper' } },
-            ],
-          };
-        },
-      };
-    }
-    if (url.endsWith('/exa.language_server_pb.LanguageServerService/GetAllCascadeTrajectories')) {
-      return {
-        ok: true,
-        async json() {
-          return {
-            trajectorySummaries: {
-              'conv-main': { stepCount: 12 },
-              'sub-1': { stepCount: 3, trajectoryMetadata: { subagentSpec: { role: 'Codebase Researcher' } } },
-            },
-          };
-        },
-      };
-    }
-    if (url.endsWith('/product.v1.ConversationService/ListConversations')) {
-      return {
-        ok: true,
-        async json() {
-          return {
-            conversations: [
-              { id: 'conv-main', state: { runState: 'RUN_STATE_RUNNING' }, annotations: { title: 'Main Task' } },
-            ],
-          };
-        },
-      };
-    }
-    return { ok: false, status: 404, async json() { return {}; } };
-  };
+test('fetchSubagentTree builds parent and child state from the read-only local index', async (t) => {
+  let DatabaseSync;
+  try { ({ DatabaseSync } = await import('node:sqlite')); } catch { return t.skip('node:sqlite unavailable'); }
+  const root = mkdtempSync(join(tmpdir(), 'agy-cs-subagents-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const summaryDbPath = join(root, 'conversation_summaries.db');
+  const db = new DatabaseSync(summaryDbPath);
+  try {
+    db.exec([
+      'CREATE TABLE conversation_summaries (conversation_id TEXT, title TEXT, parent_conversation_id TEXT, status TEXT, step_count INTEGER, last_modified_time TEXT);',
+      "INSERT INTO conversation_summaries VALUES ('main', 'Main Task', '', 'CASCADE_RUN_STATUS_RUNNING', 12, '2026-11-28T10:00:00Z');",
+      "INSERT INTO conversation_summaries VALUES ('child', 'Codebase Researcher', 'main', 'CASCADE_RUN_STATUS_RUNNING', 3, '2026-11-28T10:01:00Z');",
+      "INSERT INTO conversation_summaries VALUES ('recent', 'Earlier Task', '', 'CASCADE_RUN_STATUS_IDLE', 4, '2026-11-28T09:00:00Z');",
+    ].join(' '));
+  } finally { db.close(); }
 
-  const tree = await fetchSubagentTree({
-    env: { ANTIGRAVITY_LS_ADDRESS: '127.0.0.1:59999', ANTIGRAVITY_CSRF_TOKEN: 'tok' },
-    fetchFn: fakeFetch,
-  });
+  const tree = await fetchSubagentTree({ summaryDbPath, force: true });
   assert.equal(tree.available, true);
   assert.equal(tree.running.length, 1);
+  assert.equal(tree.running[0].id, 'main');
   assert.equal(tree.running[0].subagentCount, 1);
   assert.equal(tree.running[0].activeSubagentCount, 1);
   assert.equal(tree.running[0].subagents[0].title, 'Codebase Researcher');
-  assert.equal(calls.length, 3);
-  assert.equal(calls[0].headers['Connect-Protocol-Version'], '1');
-  assert.equal(calls[0].headers['x-antigravity-csrf-token'], 'tok');
+  assert.equal(tree.recent[0].id, 'recent');
+  const missing = await fetchSubagentTree({ summaryDbPath: join(root, 'absent.db'), force: true });
+  assert.equal(missing.available, false);
 });

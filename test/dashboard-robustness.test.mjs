@@ -1,22 +1,69 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import http from 'node:http';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { readClientQuotaSnapshot } from '../sidecars/panel/main.mjs';
+import { createTelemetryWorker } from '../sidecars/panel/lib/telemetry-worker.mjs';
 
 const require = createRequire(import.meta.url);
 const usageCore = require('../usage-core.js');
 const telemetry = await import('../sidecars/panel/lib/telemetry-db.mjs');
-const qt = await import('../sidecars/panel/lib/quota-tracker.mjs');
-const lsDisc = await import('../sidecars/panel/lib/ls-discovery.mjs');
 const { SidecarOwner, atomicWriteFileSync } = await import('../sidecars/panel/lib/sidecar-owner.mjs');
 
 function mkTmp(prefix) {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   return { dir, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
 }
+
+test('dashboard pages reuse the same local snapshot and priced results until the next refresh', () => {
+  let ticks = Date.now();
+  let scans = 0;
+  let prices = 0;
+  const raw = JSON.stringify({
+    type: 'PLANNER_RESPONSE', model: 'Gemini', created_at: new Date(ticks).toISOString(), input_tokens: 100, output_tokens: 50,
+  });
+  const records = telemetry.parseTranscriptJsonl(raw, 'sample');
+  const read = telemetry.createTelemetryDashboardReader({
+    now: () => ticks,
+    snapshotTtlMs: 1000,
+    readLocal: ({ coverage }) => {
+      scans++;
+      Object.assign(coverage, { discoveredConversations: 2, selectedConversations: 1 });
+      return records;
+    },
+  });
+  const priceLookup = () => { prices++; return null; };
+  const first = read({ priceLookup });
+  assert.equal(first.pagination.totalFiltered, 1);
+  assert.deepEqual(first.coverage, { discoveredConversations: 2, selectedConversations: 1 });
+  read({ offset: 50, priceLookup });
+  assert.equal(scans, 1);
+  assert.equal(prices, 1);
+  ticks += 1100;
+  read({ priceLookup });
+  assert.equal(scans, 2);
+  assert.equal(prices, 2);
+});
+
+test('dashboard worker accepts an isolated local snapshot and returns projected request totals', async () => {
+  const { dir, cleanup } = mkTmp('agy-telemetry-worker-');
+  const worker = createTelemetryWorker(join(dir, 'pricing.json'), { brainDir: join(dir, 'brain') });
+  try {
+    const raw = JSON.stringify({
+      type: 'PLANNER_RESPONSE', model: 'Gemini', created_at: new Date().toISOString(), input_tokens: 100, output_tokens: 50,
+    });
+    const extraRequests = telemetry.parseTranscriptJsonl(raw, 'fixture');
+    const first = await worker.query({ extraRequests, pricingRevision: 0 });
+    assert.equal(first.summary.totalTokens, 150);
+    const second = await worker.query({ extraRequests: null, pricingRevision: 0 });
+    assert.equal(second.summary.totalTokens, 0);
+  } finally {
+    worker.close();
+    cleanup();
+  }
+});
 
 test('usage-core rate quality: quarantines short/burst/MAD-outlier while preserving sustained high speed, E2E, and TTFT P50', () => {
   const mkGm = (out, streamSec, ttftSec, stepIdx, model = 'Gemini 4 Argon') => ({
@@ -72,7 +119,7 @@ test('usage-core rate quality: quarantines short/burst/MAD-outlier while preserv
   assert.ok(Math.abs(info.ttftMedian - 0.55) < 1e-6);
 });
 
-test('usage-core & quota-tracker: handles flat/nested remainingFraction, true 0 vs null, and isolated Argon weekly bucket', () => {
+test('usage-core: handles flat/nested remainingFraction, true 0 vs null, and isolated Argon weekly bucket', () => {
   const nestedQuota = {
     response: {
       groups: [
@@ -117,9 +164,6 @@ test('usage-core & quota-tracker: handles flat/nested remainingFraction, true 0 
   assert.equal(flatNorm.groups.length, 2);
   assert.equal(flatNorm.groups.find((g) => g.name === 'Gemini 4 Argon').bWeek.remainingPct, 25);
 
-  const pools = qt.extractWeeklyPools(flatPayload);
-  assert.equal(pools.length, 2);
-  assert.equal(pools.find((p) => p.bucketId === 'gemini-argon-wtu-weekly').remainingPct, 25);
 });
 
 test('telemetry-db: bounded streaming reader handles oversized lines, extracts streamMs/P50/TPS, and computes modelsBreakdown', () => {
@@ -183,53 +227,46 @@ test('telemetry-db: bounded streaming reader handles oversized lines, extracts s
   }
 });
 
-test('ls-discovery: Windows TUN filtering, 2.34+ daemon credential, and automatic RPC recovery on 401', async () => {
-  lsDisc.resetLsDiscoveryCache();
-  const netstatText = [
-    '  TCP    198.18.0.1:41000       198.18.0.2:443         LISTENING       2001',
-    '  TCP    127.0.0.1:42000        0.0.0.0:0              LISTENING       2002',
-  ].join('\n');
-  const snap = lsDisc.parseWindowsNetstat(netstatText);
-  assert.equal(snap.ports.has(2001), false);
-  assert.ok(snap.rejectedPids.has(2001));
-  assert.deepEqual(snap.ports.get(2002), [42000]);
-
-  const fakeRun = async (exe) =>
-    exe === 'netstat.exe'
-      ? { stdout: netstatText }
-      : { stdout: JSON.stringify([{ OwningProcess: 2001, LocalAddress: '127.0.0.1', LocalPort: 43001, RemoteAddress: '0.0.0.0', RemotePort: 0, State: 0 }]) };
-  const winPorts = await lsDisc.discoverWindowsPorts([2001, 2002], { run: fakeRun, probe: async () => false });
-  assert.deepEqual(winPorts.get(2001), [43001]);
-
-  // Simulate stale token -> 401 -> automatic rediscovery -> retry succeeds with new token
-  let attempts = 0;
-  const server = http.createServer((req, res) => {
-    attempts += 1;
-    if (req.headers['x-codeium-csrf-token'] !== 'fresh-token') {
-      res.writeHead(401);
-      res.end('unauthorized');
-      return;
-    }
-    res.writeHead(200, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({ groups: [{ displayName: 'Gemini', buckets: [{ bucketId: 'gemini-weekly', remainingFraction: 0.8 }] }] }));
+test('panel quota feed reads only display fields from the single local client', async () => {
+  const target = {
+    type: 'page',
+    url: 'https://127.0.0.1:48800/',
+    webSocketDebuggerUrl: 'ws://127.0.0.1:49900/devtools/page/fixture',
+  };
+  let connections = 0;
+  let closed = 0;
+  const bridge = {
+    readPort: () => 49900,
+    listPages: async () => [target],
+    CdpSession: {
+      async connect() {
+        connections++;
+        return {
+          async evaluate(expression, awaitPromise) {
+            assert.ok(expression.includes('waitForQuotaSnapshot?.("abc:2")'));
+            assert.equal(awaitPromise, true);
+            return {
+              revision: 'abc:3',
+              observedAt: 123,
+              account: 'private metadata',
+              pools: [{ name: 'Gemini', remainingPct: 42, internalId: 'ignore' }, { name: 'Invalid', remainingPct: 150 }],
+            };
+          },
+          close() { closed++; },
+        };
+      },
+    },
+  };
+  assert.deepEqual(await readClientQuotaSnapshot('abc:2', bridge), {
+    revision: 'abc:3', observedAt: 123, pools: [{ name: 'Gemini', remainingPct: 42 }],
   });
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  const { port } = server.address();
-  try {
-    const data = await qt.fetchLiveQuotaFromLs({
-      lsAddress: `127.0.0.1:${port}`,
-      csrfToken: 'stale-token',
-      discoverFn: async () => ({ lsAddress: `127.0.0.1:${port}`, port, csrfToken: 'fresh-token', pid: process.pid }),
-    });
-    assert.equal(attempts, 2);
-    assert.equal(qt.extractWeeklyPools(data)[0].remainingPct, 80);
-  } finally {
-    lsDisc.resetLsDiscoveryCache();
-    await new Promise((r) => server.close(r));
-  }
+  assert.equal(closed, 1);
+  bridge.listPages = async () => [target, { ...target, url: 'https://127.0.0.1:48801/' }];
+  assert.equal(await readClientQuotaSnapshot('', bridge), null);
+  assert.equal(connections, 1);
 });
 
-test('sidecar-owner: newer sidecar supersedes older instance and prevents stale quota-daily writes', async () => {
+test('sidecar-owner: newer sidecar supersedes an older instance and fences stale writes', async () => {
   const t = mkTmp('agy-cs-owner-');
   try {
     const o1 = new SidecarOwner(t.dir, { pid: 1111, startedAt: 1000, token: 'tok-a', intervalMs: 40, aliveCheck: (p) => p === 1111 || p === 2222 });

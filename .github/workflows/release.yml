@@ -66,7 +66,8 @@ jobs:
             const ver = normalizeVersion(tag);
             const names = getArtifactNames(ver);
             if (ver !== pkg.version) {
-              console.error('::warning::Release version (' + ver + ') differs from package.json version (' + pkg.version + ').');
+              console.error('::error::Release version (' + ver + ') differs from package.json version (' + pkg.version + ').');
+              process.exit(1);
             }
             const prerelease = process.env.INPUT_PRERELEASE === 'true' || tag.includes('-') ? 'true' : 'false';
             const draft = process.env.INPUT_DRAFT === 'true' ? 'true' : 'false';
@@ -109,20 +110,9 @@ jobs:
         run: |
           set -euo pipefail
           cat > release-notes.md <<EOF
-          ## ⚡ 一串命令极速安装 / One-Liner Install (Zero Dependencies)
+          ## 安装与升级
 
-          纯源码轻量归档包，通过零外部依赖一键命令直接部署 Antigravity 原生插件至 \`~/.gemini/config/plugins/agy-claude-style\` 并自动热启用（升级自动保留 \`config.json\` 与动态壁纸库）：
-
-          - **Windows (PowerShell)**：
-            \`\`\`powershell
-            irm https://raw.githubusercontent.com/0DNANCY/agy-claude-style/main/install.ps1 | iex
-            \`\`\`
-            卸载命令：\`& ([scriptblock]::Create((irm https://raw.githubusercontent.com/0DNANCY/agy-claude-style/main/install.ps1))) -Uninstall\`
-          - **macOS / Linux (Bash / Zsh)**：
-            \`\`\`bash
-            curl -fsSL https://raw.githubusercontent.com/0DNANCY/agy-claude-style/main/install.sh | bash
-            \`\`\`
-            卸载命令：\`curl -fsSL https://raw.githubusercontent.com/0DNANCY/agy-claude-style/main/install.sh | bash -s -- --uninstall\`
+          下载此版本的 ZIP 和对应的 SHA256SUMS.txt，核对摘要后解压。Windows 运行压缩包中的 install.ps1，macOS 或 Linux 运行 install.sh，传入已核验的 ZIP。重启 Antigravity 后加载插件。
 
           ### 🔐 SHA256 Checksum (\`${PKG_FILE}\`)
           \`\`\`text
@@ -157,7 +147,7 @@ jobs:
             fi
           fi
 
-      - name: Create or update GitHub Release
+      - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.meta.outputs.tag }}
@@ -166,26 +156,19 @@ jobs:
         run: |
           set -euo pipefail
           CREATE_FLAGS=()
-          EDIT_FLAGS=()
           if [ "$IS_PRERELEASE" = "true" ]; then
             CREATE_FLAGS+=(--prerelease)
-            EDIT_FLAGS+=(--prerelease=true)
-          else
-            EDIT_FLAGS+=(--prerelease=false)
           fi
           if [ "$IS_DRAFT" = "true" ]; then
             CREATE_FLAGS+=(--draft)
-            EDIT_FLAGS+=(--draft=true)
           else
-            EDIT_FLAGS+=(--draft=false)
             if [ "$IS_PRERELEASE" != "true" ]; then
               CREATE_FLAGS+=(--latest)
-              EDIT_FLAGS+=(--latest)
             fi
           fi
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" release-assets/* --clobber
-            gh release edit "$TAG" --notes-file release-notes.md "${EDIT_FLAGS[@]}"
+            echo "::error::Release $TAG already exists. Publish a new version for changed assets."
+            exit 1
           else
             gh release create "$TAG" release-assets/* --title "$TAG" --notes-file release-notes.md "${CREATE_FLAGS[@]}"
           fi

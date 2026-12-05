@@ -74,6 +74,9 @@ const DEFAULT_CONFIG = {
   homeRipple: true,
   composerRestyle: true,
   mascot: 'crab',
+  petMode: 'companion',
+  petPersonality: 'cozy',
+  petAccessory: 'auto',
   logoInk: 'accent',
   inlineStats: true,
   ringMode: 'context',
@@ -109,6 +112,10 @@ const DEFAULT_CONFIG = {
   pinnedSidebarExtensions: [],
   sidebarExtensionsExpanded: false,
   hideOnClose: true,
+  loopBreakerEnabled: true,
+  loopBreakerThreshold: 3,
+  gitShadowCheckpoint: true,
+  hookInlineStatus: false,
   sshRemoteStats: false,
   sshHost: '',
   proxyEnabled: false,
@@ -116,7 +123,7 @@ const DEFAULT_CONFIG = {
   proxyBypass: 'localhost,127.0.0.1,::1',
   proxyForceHttp1: true,
   proxyColdStartAlert: true,
-  autoRelaunchWithCdp: true,
+  autoRelaunchWithCdp: false,
   autoCheckUpdate: true,
   pollIntervalMs: 2500,
 };
@@ -146,6 +153,9 @@ const CONFIG_VALIDATORS = {
   homeRipple: 'boolean',
   composerRestyle: 'boolean',
   mascot: ['crab', 'off'],
+  petMode: ['focus', 'companion', 'playground'],
+  petPersonality: ['cozy', 'tsundere', 'zen'],
+  petAccessory: ['auto', 'none', 'scholar-hat', 'conductor-bowtie', 'breaker-shield', 'tidy-headband', 'night-moon', 'green-crown', 'contra-visor', 'duck-buddy'],
   logoInk: ['accent', 'foreground'],
   inlineStats: 'boolean',
   ringMode: ['context', 'quota', 'both'],
@@ -181,6 +191,10 @@ const CONFIG_VALIDATORS = {
   pinnedSidebarExtensions: { type: 'string[]', maxItems: 32, minItemLength: 1, maxItemLength: 128 },
   sidebarExtensionsExpanded: 'boolean',
   hideOnClose: 'boolean',
+  loopBreakerEnabled: 'boolean',
+  loopBreakerThreshold: { type: 'integer', min: 2, max: 10 },
+  gitShadowCheckpoint: 'boolean',
+  hookInlineStatus: 'boolean',
   sshRemoteStats: 'boolean',
   sshHost: { type: 'string', maxLength: 512, kind: 'sshHost' },
   proxyEnabled: 'boolean',
@@ -226,10 +240,24 @@ function redactProxyUrlString(raw) {
 function sanitizeConfigForPage(config) {
   if (!config || typeof config !== 'object') return config;
   const out = { ...config };
+  delete out.loopBreakerEnabled;
+  delete out.loopBreakerThreshold;
+  delete out.gitShadowCheckpoint;
+  delete out.hookInlineStatus;
   if (typeof out.proxyUrl === 'string' && out.proxyUrl) {
     out.proxyUrl = redactProxyUrlString(out.proxyUrl);
   }
   return out;
+}
+
+const HOST_ONLY_CONFIG_KEYS = new Set([
+  'autoRelaunchWithCdp', 'proxyEnabled', 'proxyUrl', 'proxyBypass', 'proxyForceHttp1',
+  'sshRemoteStats', 'sshHost', 'wpFile', 'stagePromptInjection',
+  'loopBreakerEnabled', 'loopBreakerThreshold', 'gitShadowCheckpoint', 'hookInlineStatus',
+]);
+
+function isRendererConfigKey(key) {
+  return Object.hasOwn(CONFIG_VALIDATORS, key) && !HOST_ONLY_CONFIG_KEYS.has(key);
 }
 
 function validateConfigSetting(key, value) {
@@ -352,26 +380,50 @@ function updateConfigSetting(key, value, configPath = CONFIG_FILE) {
 }
 
 function readPort() {
-  if (process.env.AG_CDP_PORT) return parseInt(process.env.AG_CDP_PORT, 10);
   try {
-    const text = fs.readFileSync(PORT_FILE, 'utf8');
-    const port = parseInt(text.split(/\r?\n/)[0].trim(), 10);
-    return Number.isInteger(port) && port > 0 ? port : null;
+    const raw = process.env.AG_CDP_PORT || fs.readFileSync(PORT_FILE, 'utf8').split(/\r?\n/)[0];
+    const port = /^\d+$/.test(raw.trim()) ? Number(raw) : 0;
+    return port > 0 && port <= 65535 ? port : null;
   } catch {
     return null;
   }
 }
 
 const SWARM_SIDECAR_URL_PREFIX = 'plugin://swarm--';
+const LOOPBACK_NAMES = new Set(['127.0.0.1', 'localhost', '[::1]']);
 
-function isInjectableTarget(t) {
-  if (!t || !t.webSocketDebuggerUrl) return false;
-  const url = typeof t.url === 'string' ? t.url : '';
-  const lowerUrl = url.toLowerCase();
-  if (lowerUrl.startsWith('devtools://') || lowerUrl.startsWith('data:')) return false;
-  if (t.type === 'page') return true;
-  if (t.type === 'iframe' && lowerUrl.startsWith(SWARM_SIDECAR_URL_PREFIX)) return true;
-  return false;
+function getCdpTargetOrigin(target) {
+  try {
+    const url = new URL(target.url);
+    if (url.username || url.password) return null;
+    if (target.type === 'page' && /^https?:$/.test(url.protocol) && LOOPBACK_NAMES.has(url.hostname)) return url.origin;
+    if (target.type === 'iframe' && url.protocol === 'plugin:' && url.hostname.startsWith('swarm--')) {
+      return url.protocol + '//' + url.host;
+    }
+  } catch {}
+  return null;
+}
+
+function isInjectableTarget(target, port) {
+  if (!getCdpTargetOrigin(target)) return false;
+  try {
+    const endpoint = new URL(target.webSocketDebuggerUrl);
+    return endpoint.protocol === 'ws:' && LOOPBACK_NAMES.has(endpoint.hostname) &&
+      !endpoint.username && !endpoint.password && (!port || endpoint.port === String(port));
+  } catch {
+    return false;
+  }
+}
+
+function scopeCdpPageExpression(expression, target) {
+  const origin = getCdpTargetOrigin(target);
+  if (!origin) return 'null';
+  const requireTop = target.type === 'page';
+  return `(() => {
+    if (${requireTop} && window.top !== window) return null;
+    if (location.protocol + '//' + location.host !== ${JSON.stringify(origin)}) return null;
+    return ${expression};
+  })()`;
 }
 
 function listPages(port) {
@@ -386,7 +438,12 @@ function listPages(port) {
       },
       (res) => {
         const chunks = [];
-        res.on('data', (c) => chunks.push(c));
+        let bytes = 0;
+        res.on('data', (chunk) => {
+          bytes += chunk.length;
+          if (bytes > 1024 * 1024) req.destroy(new Error('CDP target listing exceeds response limit'));
+          else chunks.push(chunk);
+        });
         res.on('end', () => {
           if (res.statusCode < 200 || res.statusCode >= 300) {
             reject(new Error(`CDP HTTP ${res.statusCode}`));
@@ -394,7 +451,7 @@ function listPages(port) {
           }
           try {
             const targets = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-            resolve(Array.isArray(targets) ? targets.filter(isInjectableTarget) : []);
+            resolve(Array.isArray(targets) ? targets.filter((target) => isInjectableTarget(target, port)) : []);
           } catch (err) {
             reject(err);
           }
@@ -514,7 +571,7 @@ function readCss() {
   return fs.readFileSync(path.join(__dirname, 'style.css'), 'utf8');
 }
 
-const RUNTIME_PARTS = ['i18n-locales.js', 'i18n-core.js', 'sidecar-core.js', 'usage-core.js', 'ripple-core.js', 'mascot-core.js', 'crab-assets.js', 'effort-core.js', 'perf-assets.js', 'ui-rewind.js', 'features/theme-engine.js', 'features/wallpaper.js', 'features/branch-edit.js', 'features/file-menu.js', 'features/task-progress.js', 'features/extensions-dock.js', 'features/hide-on-close.js', 'features/unread-title.js', 'features/stage-collapse.js', 'features/sidebar-polish.js', 'ui-runtime.js'];
+const RUNTIME_PARTS = ['i18n-locales.js', 'i18n-core.js', 'sidecar-core.js', 'usage-core.js', 'ripple-core.js', 'mascot-core.js', 'pet-eggs.js', 'crab-assets.js', 'effort-core.js', 'perf-assets.js', 'ui-rewind.js', 'features/theme-engine.js', 'features/wallpaper.js', 'features/branch-edit.js', 'features/file-menu.js', 'features/task-progress.js', 'features/extensions-dock.js', 'features/hide-on-close.js', 'features/unread-title.js', 'features/stage-collapse.js', 'features/sidebar-polish.js', 'ui-runtime.js'];
 
 function readRuntimeBundle() {
   return RUNTIME_PARTS.map((f) => fs.readFileSync(path.join(__dirname, f), 'utf8')).join('\n');
@@ -2435,6 +2492,10 @@ module.exports = {
   readPort,
   SWARM_SIDECAR_URL_PREFIX,
   isInjectableTarget,
+  getCdpTargetOrigin,
+  scopeCdpPageExpression,
+  isRendererConfigKey,
+  sanitizeConfigForPage,
   listPages,
   detectAntigravityProcess,
   parseWin32AntigravityProcesses,

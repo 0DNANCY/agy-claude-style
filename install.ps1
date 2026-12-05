@@ -1,9 +1,5 @@
-# AGY Claude Style - Windows One-Liner Installer / Updater / Uninstaller
-# Zero external dependencies (no Git or Node.js required on target machine).
-# Install / Update:
-#   irm https://raw.githubusercontent.com/0DNANCY/agy-claude-style/main/install.ps1 | iex
-# Uninstall:
-#   & ([scriptblock]::Create((irm https://raw.githubusercontent.com/0DNANCY/agy-claude-style/main/install.ps1))) -Uninstall
+# AGY Claude Style - Windows installer, updater and uninstaller.
+# Run the script from a verified release archive. Git and Node.js are optional.
 [CmdletBinding()]
 param(
   [switch]$Uninstall,
@@ -102,66 +98,6 @@ function Copy-ConfigStrippingDeprecated([string]$SrcPath, [string]$DestPath) {
   } catch {
     return $false
   }
-}
-
-function Get-RunningLanguageServers {
-  $list = @()
-  if (Test-IsSandbox) { return $list }
-  $daemonDir = Join-Path (Join-Path (Resolve-GeminiDir) 'antigravity') 'daemon'
-  if (-not (Test-Path -LiteralPath $daemonDir)) { return $list }
-  Get-ChildItem -LiteralPath $daemonDir -Filter '*.json' -ErrorAction SilentlyContinue | ForEach-Object {
-    try {
-      $doc = (Get-Content -LiteralPath $_.FullName -Raw -Encoding UTF8) | ConvertFrom-Json
-      $dpid = [int]$doc.pid
-      $port = [int]$doc.httpPort
-      $csrf = [string]$doc.csrfToken
-      if ($dpid -gt 0 -and $port -gt 0 -and -not [string]::IsNullOrWhiteSpace($csrf)) {
-        $proc = Get-Process -Id $dpid -ErrorAction SilentlyContinue
-        if ($proc -and -not $proc.HasExited) {
-          $list += [pscustomobject]@{ Pid = $dpid; HttpPort = $port; CsrfToken = $csrf }
-        }
-      }
-    } catch {}
-  }
-  return $list
-}
-
-function Invoke-LsRpc($Daemon, [string]$Method, $BodyObj) {
-  try {
-    $uri = "http://127.0.0.1:$($Daemon.HttpPort)/exa.language_server_pb.LanguageServerService/$Method"
-    $headers = @{
-      'Connect-Protocol-Version' = '1'
-      'x-codeium-csrf-token'     = $Daemon.CsrfToken
-      'x-antigravity-csrf-token' = $Daemon.CsrfToken
-    }
-    $jsonBody = ($BodyObj | ConvertTo-Json -Depth 8 -Compress)
-    $null = Invoke-RestMethod -Uri $uri -Method Post -Headers $headers -ContentType 'application/json' -Body $jsonBody -TimeoutSec 3
-    return $true
-  } catch {
-    return $false
-  }
-}
-
-function Set-LsPluginState($Daemons, [bool]$Enabled) {
-  if (-not $Daemons -or $Daemons.Count -eq 0) { return $false }
-  $body = @{
-    plugins  = @{ $PluginName  = @{ enabled = $Enabled } }
-    sidecars = @{ $SidecarName = @{ enabled = $Enabled } }
-  }
-  $anyOk = $false
-  foreach ($d in $Daemons) {
-    if (Invoke-LsRpc -Daemon $d -Method 'JetboxWriteState' -BodyObj $body) { $anyOk = $true }
-  }
-  return $anyOk
-}
-
-function Remove-LsPlugin($Daemons) {
-  if (-not $Daemons -or $Daemons.Count -eq 0) { return $false }
-  $anyOk = $false
-  foreach ($d in $Daemons) {
-    if (Invoke-LsRpc -Daemon $d -Method 'DeletePlugin' -BodyObj @{ pluginName = $PluginName }) { $anyOk = $true }
-  }
-  return $anyOk
 }
 
 function Read-PluginEnabledState {
@@ -294,6 +230,7 @@ function Read-InstalledVersion([string]$TargetInstallDir) {
 
 function Expand-PluginZipSafe([string]$ZipPath, [string]$DestDir) {
   Add-Type -AssemblyName System.IO.Compression.FileSystem
+  if ((Get-Item -LiteralPath $ZipPath).Length -gt 64MB) { throw 'Update archive is too large' }
   if (-not (Test-Path -LiteralPath $DestDir)) {
     New-Item -ItemType Directory -Path $DestDir -Force | Out-Null
   }
@@ -314,13 +251,18 @@ function Expand-PluginZipSafe([string]$ZipPath, [string]$DestDir) {
       foreach ($s in $firstSegments) { $stripPrefix = "$s/" }
     }
     $count = 0
+    $expandedBytes = 0
+    $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
     foreach ($e in $entries) {
       $norm = $e.FullName.Replace('\', '/').TrimStart('/')
       if ($stripPrefix -and $norm.StartsWith($stripPrefix, [System.StringComparison]::Ordinal)) {
         $norm = $norm.Substring($stripPrefix.Length)
       }
       if ([string]::IsNullOrWhiteSpace($norm)) { continue }
-      if ($norm -match '^installer(/|$)' -or $norm -match '^\.git(/|$)' -or $norm -eq 'config.json') { continue }
+      if ($norm -match '^(installer|\.git|wallpapers)(/|$)' -or $norm -eq 'config.json') { continue }
+      $expandedBytes += $e.Length
+      if ($expandedBytes -gt 128MB) { throw 'Expanded plugin archive is too large' }
+      if ($norm.Contains(':') -or -not $seen.Add($norm)) { throw 'Unsafe or duplicate archive entry' }
       $rel = $norm.Replace('/', '\')
       $target = [System.IO.Path]::GetFullPath((Join-Path $DestDir $rel))
       if (-not $target.StartsWith($fullDest, [System.StringComparison]::OrdinalIgnoreCase)) {
@@ -367,23 +309,123 @@ function Copy-SourceDirectory([string]$SrcDir, [string]$DestDir) {
   return $count
 }
 
-function Resolve-DownloadZipUrl([string]$RequestedVersion) {
+function Resolve-ReleaseVersion([string]$RequestedVersion) {
   $headers = @{ 'User-Agent' = 'agy-claude-style-installer/4.0.0' }
-  if (-not [string]::IsNullOrWhiteSpace($RequestedVersion)) {
-    $tag = if ($RequestedVersion.StartsWith('v')) { $RequestedVersion } else { "v$RequestedVersion" }
-    $clean = $tag.TrimStart('v')
-    return "https://github.com/$RepoOwner/$RepoName/releases/download/$tag/agy-claude-style-v$clean.zip"
-  }
-  try {
+  $tag = $RequestedVersion
+  if (-not $tag) {
     $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$RepoOwner/$RepoName/releases/latest" -Headers $headers -TimeoutSec 10
-    if ($rel -and $rel.assets) {
-      $asset = $rel.assets | Where-Object { $_.name -match '^agy-claude-style-v.*\.zip$' } | Select-Object -First 1
-      if ($asset -and $asset.browser_download_url) {
-        return [string]$asset.browser_download_url
+    $tag = [string]$rel.tag_name
+  }
+  if ($tag -notmatch '^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$') { throw 'Invalid release version' }
+  return $tag.TrimStart('v')
+}
+
+function Install-VerifiedPayload([string]$Target, [string]$ExpectedVersion) {
+  $parent = [IO.Path]::GetDirectoryName($Target)
+  if (-not $parent) { throw 'Refusing to install at a filesystem root' }
+  $work = Join-Path $parent ('.' + [IO.Path]::GetFileName($Target) + '.update')
+  New-Item -ItemType Directory -Path $work -Force | Out-Null
+  if ((Get-Item -LiteralPath $work -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) {
+    throw 'Unsafe plugin staging directory'
+  }
+  $lockPath = Join-Path $work 'lock'
+  try {
+    $lock = [IO.File]::Open($lockPath, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::Read)
+  } catch [IO.IOException] {
+    $recovery = $lockPath + '.recovery'
+    $recoveryLock = [IO.File]::Open($recovery, [IO.FileMode]::CreateNew)
+    try {
+      $ownerPid = 0
+      if (-not [int]::TryParse([IO.File]::ReadAllText($lockPath).Trim(), [ref]$ownerPid) -or
+          $ownerPid -le 0 -or (Get-Process -Id $ownerPid -ErrorAction SilentlyContinue)) {
+        throw 'Another plugin installation is in progress'
+      }
+      [IO.File]::Delete($lockPath)
+      $lock = [IO.File]::Open($lockPath, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::Read)
+    } finally {
+      $recoveryLock.Dispose()
+      [IO.File]::Delete($recovery)
+    }
+  }
+  $stage = Join-Path $work ('stage-' + [guid]::NewGuid().ToString('N'))
+  $previous = Join-Path $work 'previous'
+  $download = Join-Path $work ([guid]::NewGuid().ToString('N') + '.zip')
+  $old = $null
+  try {
+    $bytes = [Text.Encoding]::ASCII.GetBytes([string]$PID)
+    $lock.Write($bytes, 0, $bytes.Length)
+    $lock.Flush()
+    if (-not (Test-Path -LiteralPath $Target) -and (Test-Path -LiteralPath $previous)) {
+      [IO.Directory]::Move($previous, $Target)
+    }
+    if (Test-Path -LiteralPath $Target) {
+      $installed = Get-Item -LiteralPath $Target -Force
+      if (-not $installed.PSIsContainer -or ($installed.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+          (Test-Path -LiteralPath (Join-Path $Target '.git'))) { throw 'Unsafe plugin installation directory' }
+      if (Get-ChildItem -LiteralPath $Target -Force | Select-Object -First 1) {
+        $old = Get-Content -LiteralPath (Join-Path $Target 'plugin.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($old.name -ne $PluginName) { throw 'Refusing to replace an unrelated directory' }
       }
     }
-  } catch {}
-  return "https://github.com/$RepoOwner/$RepoName/archive/refs/heads/main.zip"
+    if (Test-Path -LiteralPath $previous) {
+      [IO.Directory]::Delete($previous, $true)
+    }
+    if ($SourceDir) {
+      $count = Copy-SourceDirectory ([IO.Path]::GetFullPath($SourceDir)) $stage
+    } else {
+      $archive = $ArchivePath
+      if (-not $archive) {
+        $ExpectedVersion = Resolve-ReleaseVersion $ExpectedVersion
+        $asset = "agy-claude-style-v$ExpectedVersion.zip"
+        $release = "https://github.com/$RepoOwner/$RepoName/releases/download/v$ExpectedVersion"
+        $text = (Invoke-WebRequest -Uri "$release/SHA256SUMS.txt" -UseBasicParsing -TimeoutSec 30).Content
+        $hashes = @([regex]::Matches([string]$text, "(?mi)^([0-9a-f]{64})[ \t]+\*?$([regex]::Escape($asset))\r?$"))
+        if ($hashes.Count -ne 1) { throw 'Official release checksum is missing or ambiguous' }
+        Invoke-WebRequest -Uri "$release/$asset" -OutFile $download -UseBasicParsing -TimeoutSec 60
+        if ((Get-FileHash -LiteralPath $download -Algorithm SHA256).Hash -ine $hashes[0].Groups[1].Value) {
+          throw 'Release SHA-256 verification failed'
+        }
+        $archive = $download
+      }
+      $count = Expand-PluginZipSafe ([IO.Path]::GetFullPath($archive)) $stage
+    }
+    $manifest = Get-Content -LiteralPath (Join-Path $stage 'plugin.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($manifest.name -ne $PluginName -or -not $manifest.version -or
+      ($ExpectedVersion -and $manifest.version -ne $ExpectedVersion.TrimStart('v'))) {
+      throw 'Plugin manifest does not match the selected version'
+    }
+    if ($old -and -not $SourceDir) {
+      $oldVersion = [version](($old.version -split '-')[0])
+      $incomingVersion = [version](($manifest.version -split '-')[0])
+      if ($incomingVersion -lt $oldVersion) { throw 'Plugin downgrade is not allowed' }
+    }
+    foreach ($file in @('mcp_config.json', 'plugin/mcp-host.js', 'cdp.js', 'inject.js', 'ui-runtime.js', 'sidecars/panel/sidecar.json', 'sidecars/panel/main.mjs')) {
+      if (-not (Test-Path -LiteralPath (Join-Path $stage $file) -PathType Leaf)) { throw "Missing plugin file $file" }
+    }
+    foreach ($name in @('config.json', 'wallpapers')) {
+      $oldData = Join-Path $Target $name
+      if ((Test-Path -LiteralPath $oldData) -and -not (Test-Path -LiteralPath (Join-Path $stage $name))) {
+        $item = Get-Item -LiteralPath $oldData -Force
+        if (-not ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+          Copy-Item -LiteralPath $oldData -Destination (Join-Path $stage $name) -Recurse
+        }
+      }
+    }
+    if (Test-Path -LiteralPath $Target) { [IO.Directory]::Move($Target, $previous) }
+    try { [IO.Directory]::Move($stage, $Target) } catch {
+      if (Test-Path -LiteralPath $previous) { [IO.Directory]::Move($previous, $Target) }
+      throw
+    }
+    if (Test-Path -LiteralPath $previous) {
+      try { [IO.Directory]::Delete($previous, $true) } catch {}
+    }
+    return $count
+  } finally {
+    $lock.Dispose()
+    try { if (Test-Path -LiteralPath $stage) { [IO.Directory]::Delete($stage, $true) } } catch {}
+    try { if (Test-Path -LiteralPath $download) { [IO.File]::Delete($download) } } catch {}
+    [IO.File]::Delete($lockPath)
+  }
 }
 
 $targetDir = if ([string]::IsNullOrWhiteSpace($InstallDir)) { Get-DefaultInstallDir } else { [System.IO.Path]::GetFullPath($InstallDir) }
@@ -403,10 +445,6 @@ if ($Status) {
     hasWallpapersDir = (Test-Path -LiteralPath (Join-Path $dataDir 'wallpapers'))
   }
 } elseif ($Uninstall) {
-  $daemons = Get-RunningLanguageServers
-  $lsStopped = Remove-LsPlugin $daemons
-  if (-not $lsStopped) { $lsStopped = Set-LsPluginState $daemons $false }
-  if ($lsStopped) { Start-Sleep -Milliseconds 350 }
   Set-PluginEnabledInConfig $false
   $legacyCleaned = Clear-LegacyArtifacts $targetDir
   if (Test-Path -LiteralPath $targetDir) {
@@ -419,9 +457,11 @@ if ($Status) {
     pluginDataDir = $dataDir
     legacyCleaned = $legacyCleaned
     pluginEnabled = Read-PluginEnabledState
-    lsHotReloaded = $lsStopped
+    lsHotReloaded = $false
+    requiresRestart = $true
   }
 } else {
+  $fileCount = Install-VerifiedPayload $targetDir $Version
   if (-not (Test-Path -LiteralPath $dataDir)) {
     New-Item -ItemType Directory -Path $dataDir -Force | Out-Null
   }
@@ -437,32 +477,7 @@ if ($Status) {
     if ($migrated) { $preserved = $true }
   }
 
-  $daemons = Get-RunningLanguageServers
-  $paused = Set-LsPluginState $daemons $false
-  if ($paused) { Start-Sleep -Milliseconds 350 }
   $legacyCleaned = Clear-LegacyArtifacts $targetDir
-
-  $tmpZip = $null
-  $fileCount = 0
-  try {
-    if (-not [string]::IsNullOrWhiteSpace($SourceDir)) {
-      $fileCount = Copy-SourceDirectory ([System.IO.Path]::GetFullPath($SourceDir)) $targetDir
-    } else {
-      $zipToUse = $ArchivePath
-      if ([string]::IsNullOrWhiteSpace($zipToUse)) {
-        $url = Resolve-DownloadZipUrl $Version
-        $tmpZip = Join-Path ([System.IO.Path]::GetTempPath()) ("agy-cs-" + [guid]::NewGuid().ToString('N') + ".zip")
-        if (-not $Silent) { Write-Host "[*] Downloading AGY Claude Style from $url ..." }
-        Invoke-WebRequest -Uri $url -OutFile $tmpZip -UseBasicParsing -TimeoutSec 60
-        $zipToUse = $tmpZip
-      }
-      $fileCount = Expand-PluginZipSafe ([System.IO.Path]::GetFullPath($zipToUse)) $targetDir
-    }
-  } finally {
-    if ($tmpZip -and (Test-Path -LiteralPath $tmpZip)) {
-      Remove-Item -LiteralPath $tmpZip -Force -ErrorAction SilentlyContinue
-    }
-  }
 
   if (-not (Test-Path -LiteralPath $activeCfg)) {
     $exCfg = Join-Path $targetDir 'config.example.json'
@@ -472,7 +487,6 @@ if ($Status) {
   }
 
   Set-PluginEnabledInConfig $true
-  $lsEnabled = Set-LsPluginState $daemons $true
   $ver = Read-InstalledVersion $targetDir
 
   $res = [ordered]@{
@@ -486,7 +500,8 @@ if ($Status) {
     migratedLegacyConfig    = $migrated
     legacyCleaned           = $legacyCleaned
     pluginEnabled           = Read-PluginEnabledState
-    lsHotReloaded           = $lsEnabled
+    lsHotReloaded           = $false
+    requiresRestart         = $true
     fileCount               = $fileCount
   }
 }
@@ -506,12 +521,9 @@ if (-not $Silent) {
   } elseif ($res.mode -eq 'uninstall') {
     Write-Host "[OK] Uninstalled AGY Claude Style from $($res.installDir)"
     Write-Host "     User data preserved at $($res.pluginDataDir)"
+    Write-Host "     Restart Antigravity to apply the removal."
   } else {
     Write-Host "[OK] Installed AGY Claude Style v$($res.version) ($($res.fileCount) files) -> $($res.installDir)"
-    if ($res.lsHotReloaded) {
-      Write-Host "     Hot-enabled via running Antigravity Language Server."
-    } else {
-      Write-Host "     Enabled in Antigravity config.json (takes effect on Antigravity launch)."
-    }
+    Write-Host "     Restart Antigravity to load the plugin."
   }
 }

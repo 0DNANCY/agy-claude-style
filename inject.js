@@ -47,7 +47,10 @@ function readWallpaperChunkForCdp(fileName, offset = 0, length = 524288) {
   if (!abs.startsWith(realRoot + path.sep) || !fs.existsSync(abs)) {
     return { ok: false, error: 'Wallpaper not found' };
   }
-  const st = fs.statSync(abs);
+  const realFile = fs.realpathSync(abs);
+  if (!realFile.startsWith(realRoot + path.sep)) return { ok: false, error: 'Wallpaper not found' };
+  const st = fs.statSync(realFile);
+  if (!st.isFile()) return { ok: false, error: 'Wallpaper not found' };
   const safeOffset = Math.max(0, Math.min(st.size, Number(offset) || 0));
   const safeLen = Math.max(1, Math.min(524288, Number(length) || 524288));
   const toRead = Math.max(0, Math.min(safeLen, st.size - safeOffset));
@@ -57,7 +60,7 @@ function readWallpaperChunkForCdp(fileName, offset = 0, length = 524288) {
   if (toRead === 0) {
     return { ok: true, base64: '', offset: safeOffset, nextOffset: safeOffset, totalSize: st.size, mime, eof: true };
   }
-  const fd = fs.openSync(abs, 'r');
+  const fd = fs.openSync(realFile, 'r');
   try {
     const buf = Buffer.alloc(toRead);
     const bytesRead = fs.readSync(fd, buf, 0, toRead, safeOffset);
@@ -142,9 +145,9 @@ async function injectOnce() {
   for (const page of pages) {
     const session = await cdpApi.CdpSession.connect(page.webSocketDebuggerUrl);
     try {
-      if (configExpr) await session.evaluate(configExpr).catch(() => null);
-      const res = await session.evaluate(expr);
-      log(`[✓] ${shortTitle(page)} (agy-claude-style ${res.version} · 状态: ${res.status})`);
+      if (configExpr) await session.evaluate(cdpApi.scopeCdpPageExpression(configExpr, page)).catch(() => null);
+      const res = await session.evaluate(cdpApi.scopeCdpPageExpression(expr, page));
+      if (res) log(`[✓] ${shortTitle(page)} (agy-claude-style ${res.version} · 状态: ${res.status})`);
     } finally {
       session.close();
     }
@@ -257,6 +260,10 @@ function acquireLock(opts = {}) {
 }
 
 async function applyPageScripts(entry, { expr, configExpr, refreshOnly = false } = {}) {
+  if (entry.target) {
+    expr = cdpApi.scopeCdpPageExpression(expr, entry.target);
+    if (configExpr) configExpr = cdpApi.scopeCdpPageExpression(configExpr, entry.target);
+  }
   if (refreshOnly && configExpr && entry.bootstrapScriptId) {
     if (entry.configScriptId) {
       await entry.session
@@ -297,6 +304,15 @@ async function applyPageScripts(entry, { expr, configExpr, refreshOnly = false }
     await entry.session.evaluate(configExpr).catch(() => null);
   }
   return await entry.session.evaluate(expr);
+}
+
+async function canAutoRelaunch() {
+  try {
+    const { isKnownIdle } = await import('./sidecars/panel/lib/subagent-tree.mjs');
+    return await isKnownIdle();
+  } catch {
+    return false;
+  }
 }
 
 async function createWatchController({
@@ -435,7 +451,7 @@ async function createWatchController({
         attached.delete(page.id);
         return;
       }
-      const entry = { session, bootstrapScriptId: null, configScriptId: null };
+      const entry = { session, target: page, bootstrapScriptId: null, configScriptId: null };
       attached.set(page.id, entry);
       session.onClose = () => {
         attached.delete(page.id);
@@ -447,8 +463,43 @@ async function createWatchController({
         try { session.onClose = null; session.close(); } catch {}
         return;
       }
-      session.on('Runtime.bindingCalled', ({ name, payload }) => {
-        if (name !== SETTING_BINDING) return;
+      const pageOrigin = page.type === 'page' ? cdpApi.getCdpTargetOrigin(page) : null;
+      const frameTree = pageOrigin
+        ? (await session.send('Page.getFrameTree').catch(() => null))?.frameTree
+        : null;
+      const rootFrame = frameTree?.frame;
+      let trustedContextId = null;
+      let bindingReady;
+      const hasTrustedRoot = Boolean(rootFrame?.id &&
+        cdpApi.getCdpTargetOrigin({ type: 'page', url: rootFrame.url }) === pageOrigin);
+      if (hasTrustedRoot) {
+        session.on('Runtime.executionContextCreated', ({ context }) => {
+          if (
+            context?.auxData?.isDefault === true &&
+            context.auxData.frameId === rootFrame.id &&
+            context.origin === pageOrigin
+          ) {
+            trustedContextId = context.id;
+            bindingReady = session.send('Runtime.addBinding', { name: SETTING_BINDING, executionContextId: context.id })
+              .catch(() => {
+                if (trustedContextId === context.id) trustedContextId = null;
+              });
+          }
+        });
+        session.on('Runtime.executionContextDestroyed', ({ executionContextId }) => {
+          if (trustedContextId === executionContextId) trustedContextId = null;
+        });
+        session.on('Runtime.executionContextsCleared', () => { trustedContextId = null; });
+        session.on('Page.frameNavigated', ({ frame }) => {
+          if (frame?.id === rootFrame.id &&
+            cdpApi.getCdpTargetOrigin({ type: 'page', url: frame.url }) !== pageOrigin) {
+            trustedContextId = null;
+          }
+        });
+      }
+      session.on('Runtime.bindingCalled', ({ name, payload, executionContextId }) => {
+        if (name !== SETTING_BINDING || !trustedContextId || executionContextId !== trustedContextId) return;
+        if (typeof payload !== 'string' || payload.length > 16_384) return;
         try {
           const { key, value } = JSON.parse(payload);
           if (key === '__fileAction' && value && typeof value === 'object') {
@@ -459,6 +510,7 @@ async function createWatchController({
                 if (reqId) {
                   session
                     .send('Runtime.evaluate', {
+                      contextId: executionContextId,
                       expression: `window.__agCsFileActionReply?.(${JSON.stringify(reqId)}, ${JSON.stringify(res || { ok: true })})`,
                     })
                     .catch(() => {});
@@ -470,6 +522,7 @@ async function createWatchController({
                 if (reqId) {
                   session
                     .send('Runtime.evaluate', {
+                      contextId: executionContextId,
                       expression: `window.__agCsFileActionReply?.(${JSON.stringify(reqId)}, ${JSON.stringify({ ok: false, error: msg })})`,
                     })
                     .catch(() => {});
@@ -481,6 +534,7 @@ async function createWatchController({
             const reqId = typeof value.reqId === 'string' ? value.reqId : '';
             const reply = (() => {
               try {
+                if (value.file !== currentConfig.wpFile) return { ok: false, error: 'Wallpaper not active' };
                 return readWallpaperChunkForCdp(value.file, value.offset, value.length);
               } catch (err) {
                 return { ok: false, error: err?.message || String(err) };
@@ -489,6 +543,7 @@ async function createWatchController({
             if (reqId) {
               session
                 .send('Runtime.evaluate', {
+                      contextId: executionContextId,
                   expression: `window.__agCsWallpaperChunkReply?.(${JSON.stringify(reqId)}, ${JSON.stringify(reply)})`,
                 })
                 .catch(() => {});
@@ -500,32 +555,11 @@ async function createWatchController({
             const action = String(value.action || 'status');
             (async () => {
               const { mod, mgr } = await getInjectUpdateManager();
-              if (action === 'openUrl') {
-                return await mod.openExternalReleaseUrl(value.url || '');
+              if (action !== 'check' && action !== 'status') {
+                return { ok: false, error: 'Use the native control room to install updates' };
               }
               if (action === 'check') {
                 return await mgr.check({ force: value.force !== false });
-              }
-              if (action === 'apply') {
-                const res = await mgr.apply({
-                  targetVersion: String(value.targetVersion || ''),
-                  downloadUrl: String(value.downloadUrl || ''),
-                });
-                if (res?.ok && !res.alreadyLatest) {
-                  const t = setTimeout(() => {
-                    void mod
-                      .triggerHotReloadAfterUpdate({
-                        injectOnceFn: injectOnce,
-                        installDir: __dirname,
-                        stateDir: cdpApi.STATE_DIR,
-                        cdpModule: cdpApi,
-                      })
-                      .catch(() => {});
-                  }, 350);
-                  if (typeof t.unref === 'function') t.unref();
-                  return { ...res, reloadScheduled: true };
-                }
-                return res;
               }
               const snap = mgr.getStatusSnapshot();
               if (
@@ -540,6 +574,7 @@ async function createWatchController({
                 if (reqId) {
                   session
                     .send('Runtime.evaluate', {
+                      contextId: executionContextId,
                       expression: `window.__agCsUpdateActionReply?.(${JSON.stringify(reqId)}, ${JSON.stringify(res || { ok: true })})`,
                     })
                     .catch(() => {});
@@ -550,6 +585,7 @@ async function createWatchController({
                 if (reqId) {
                   session
                     .send('Runtime.evaluate', {
+                      contextId: executionContextId,
                       expression: `window.__agCsUpdateActionReply?.(${JSON.stringify(reqId)}, ${JSON.stringify({ ok: false, error: msg })})`,
                     })
                     .catch(() => {});
@@ -562,21 +598,27 @@ async function createWatchController({
             try {
               const cfgDir = path.dirname(cdpApi.CONFIG_FILE);
               if (!fs.existsSync(cfgDir)) fs.mkdirSync(cfgDir, { recursive: true });
-              cdpApi.writeFileAtomic(cdpApi.CONFIG_FILE, JSON.stringify(cdpApi.DEFAULT_CONFIG, null, 2) + '\n');
+              const next = cdpApi.readConfig();
+              for (const [configKey, initial] of Object.entries(cdpApi.DEFAULT_CONFIG)) {
+                if (cdpApi.isRendererConfigKey(configKey)) next[configKey] = initial;
+              }
+              cdpApi.writeFileAtomic(cdpApi.CONFIG_FILE, JSON.stringify(next, null, 2) + '\n');
               currentConfig = cdpApi.readConfig();
               proxyMismatchCheckedSig = '';
               proxyMismatchLastCheckAt = 0;
               const resetExpr = cdpApi.buildResetExpression(currentConfig, currentCodeHash);
               for (const entryItem of attached.values()) {
                 if (entryItem && entryItem.session) {
-                  entryItem.session.evaluate(resetExpr).catch(() => {});
+                const scopedReset = cdpApi.scopeCdpPageExpression(resetExpr, entryItem.target);
+                entryItem.session.evaluate(scopedReset).catch(() => {});
                 }
               }
               log('[↺] 已通过控制交互全量恢复默认配置并清空本地缓存');
               if (reqId) {
                 session
                   .send('Runtime.evaluate', {
-                    expression: `window.__agCsUpdateActionReply?.(${JSON.stringify(reqId)}, ${JSON.stringify({ ok: true, config: currentConfig })})`,
+                      contextId: executionContextId,
+                    expression: `window.__agCsUpdateActionReply?.(${JSON.stringify(reqId)}, ${JSON.stringify({ ok: true, config: cdpApi.sanitizeConfigForPage(currentConfig) })})`,
                   })
                   .catch(() => {});
               }
@@ -584,6 +626,7 @@ async function createWatchController({
               if (reqId) {
                 session
                   .send('Runtime.evaluate', {
+                      contextId: executionContextId,
                     expression: `window.__agCsUpdateActionReply?.(${JSON.stringify(reqId)}, ${JSON.stringify({ ok: false, error: err?.message || String(err) })})`,
                   })
                   .catch(() => {});
@@ -610,24 +653,28 @@ async function createWatchController({
             }
             return;
           }
-          if (cdpApi.updateConfigSetting(key, value)) {
+          if (cdpApi.isRendererConfigKey(key) && cdpApi.updateConfigSetting(key, value)) {
             currentConfig = cdpApi.readConfig();
             proxyMismatchCheckedSig = '';
             proxyMismatchLastCheckAt = 0;
-            log(`[⚙] 设置已保存: ${key} = ${JSON.stringify(value)}`);
+            log(`[⚙] 设置已保存: ${key}`);
           }
         } catch {}
       });
-      await session.send('Runtime.enable');
-      await session.send('Runtime.addBinding', { name: SETTING_BINDING });
+      if (hasTrustedRoot) {
+        await session.send('Runtime.enable');
+        await bindingReady;
+      }
       if (shuttingDown) {
         attached.delete(page.id);
         try { session.onClose = null; session.close(); } catch {}
         return;
       }
       const res = await apply(entry);
-      hadAttachedWindow = true;
-      log(`[✓] 已注入 agy-claude-style: ${shortTitle(page)} (${res.status})`);
+      if (res) {
+        hadAttachedWindow = true;
+        log(`[✓] 已注入 agy-claude-style: ${shortTitle(page)} (${res.status})`);
+      }
     } catch (err) {
       const entry = attached.get(page.id);
       if (entry) entry.session.close();
@@ -674,11 +721,12 @@ async function createWatchController({
         const nowMs = Date.now();
         const shouldCheckProxyMismatch =
           allowAutoRelaunch &&
+          currentConfig.autoRelaunchWithCdp === true &&
           currentConfig.proxyEnabled === true &&
           !process.env.AG_CDP_PORT &&
           typeof cdpApi.hasConfiguredProxyFlag === 'function' &&
           (proxyMismatchCheckedSig !== expectedProxyKey || nowMs - proxyMismatchLastCheckAt >= PROXY_MISMATCH_RECHECK_MS);
-        if (shouldCheckProxyMismatch) {
+        if (shouldCheckProxyMismatch && await canAutoRelaunch()) {
           proxyMismatchLastCheckAt = nowMs;
           const proc = cdpApi.detectAntigravityProcess();
           const pids = Array.isArray(proc?.pids) ? proc.pids : [];
@@ -777,7 +825,7 @@ async function createWatchController({
                 log('[*] 提示：可在 config.json 中设置 "autoRelaunchWithCdp": true 以启用自动温和重启接管');
               }
             }
-            if (allowAutoRelaunch && (currentConfig.autoRelaunchWithCdp === true || currentConfig.proxyEnabled === true)) {
+            if (allowAutoRelaunch && currentConfig.autoRelaunchWithCdp === true && await canAutoRelaunch()) {
               const guard = typeof cdpApi.readRelaunchGuard === 'function' ? cdpApi.readRelaunchGuard() : null;
               const evalRes =
                 typeof cdpApi.evaluateAutoRelaunchGuard === 'function'

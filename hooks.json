@@ -1,0 +1,30 @@
+{
+  "agy-cockpit-guard": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "node ./hooks/cockpit-hook.mjs",
+        "timeout": 10
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./hooks/cockpit-hook.mjs",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "node ./hooks/cockpit-hook.mjs",
+        "timeout": 10
+      }
+    ]
+  }
+}

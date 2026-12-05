@@ -198,6 +198,44 @@ export function readConversationTitlesMap(summaryDbPath) {
   return map;
 }
 
+export function readLocalConversationActivity(
+  summaryDbPath = join(homedir(), '.gemini', 'antigravity', 'conversation_summaries.db')
+) {
+  const DatabaseSync = getDatabaseSync();
+  if (!DatabaseSync || !existsSync(summaryDbPath)) return null;
+  let db;
+  try {
+    db = new DatabaseSync(summaryDbPath, { readOnly: true });
+    const columns = new Set(db.prepare('PRAGMA table_info(conversation_summaries)').all().map((col) => col.name));
+    if (!columns.has('conversation_id') || !columns.has('parent_conversation_id')) return null;
+    const displayColumns = ['title', 'status', 'step_count', 'agent_name', 'last_modified_time', 'not_fully_idle', 'killed'];
+    const fields = [
+      'conversation_id',
+      'parent_conversation_id',
+      ...displayColumns.map((col) => columns.has(col) ? col : 'NULL AS ' + col),
+    ].join(', ');
+    const roots = db.prepare(
+      'SELECT ' + fields + ' FROM conversation_summaries ' +
+      "WHERE conversation_id <> '' AND COALESCE(parent_conversation_id, '') = '' " +
+      'ORDER BY not_fully_idle DESC, last_modified_time DESC LIMIT 30'
+    ).all();
+    const children = roots.length
+      ? db.prepare(
+          'SELECT ' + fields + ' FROM conversation_summaries WHERE parent_conversation_id IN (' +
+          roots.map(() => '?').join(', ') + ') ORDER BY last_modified_time DESC LIMIT 150'
+        ).all(...roots.map((row) => row.conversation_id))
+      : [];
+    const anyActive = columns.has('not_fully_idle')
+      ? db.prepare('SELECT 1 FROM conversation_summaries WHERE not_fully_idle = 1 LIMIT 1').get()
+      : null;
+    return { roots, children, hasActiveWork: columns.has('not_fully_idle') ? Boolean(anyActive) : null };
+  } catch {
+    return null;
+  } finally {
+    try { db?.close(); } catch {}
+  }
+}
+
 export function readConversationTimingMap(dbPath) {
   const DatabaseSync = getDatabaseSync();
   if (!DatabaseSync || !dbPath || !existsSync(dbPath)) return null;
@@ -780,6 +818,7 @@ export function readLocalBrainRequests({
   conversationsDir,
   summaryDbPath,
   maxConversations = 160,
+  coverage,
 } = {}) {
   if (!existsSync(brainDir)) return [];
   const convDir = conversationsDir || join(dirname(brainDir), 'conversations');
@@ -805,6 +844,10 @@ export function readLocalBrainRequests({
 
   candidates.sort((a, b) => b.mtimeMs - a.mtimeMs);
   const selected = candidates.slice(0, maxConversations);
+  if (coverage) {
+    coverage.discoveredConversations = candidates.length;
+    coverage.selectedConversations = selected.length;
+  }
   const all = [];
 
   let realBrainRoot = brainDir;
@@ -1028,10 +1071,8 @@ export function buildModelHealth(requests = [], { range = '7d', selectedDate = '
   };
 }
 
-export function queryTelemetryDashboard({
-  brainDir,
-  conversationsDir,
-  summaryDbPath,
+function prepareTelemetryDashboard({
+  localReqs,
   extraRequests = [],
   priceLookup = null,
   range = '7d',
@@ -1040,11 +1081,8 @@ export function queryTelemetryDashboard({
   model = '',
   status = 'all',
   search = '',
-  offset = 0,
-  limit = 50,
   nowMs = Date.now(),
 } = {}) {
-  const localReqs = readLocalBrainRequests({ brainDir, conversationsDir, summaryDbPath });
   const combined = [...localReqs, ...(Array.isArray(extraRequests) ? extraRequests : [])];
   const anomalies = detectCacheDropAnomalies(combined);
 
@@ -1206,12 +1244,6 @@ export function queryTelemetryDashboard({
     })
     .sort((a, b) => b.timestampMs - a.timestampMs || b.stepIndex - a.stepIndex);
 
-  const safeOffset = Math.max(0, Number.isFinite(Number(offset)) ? Math.floor(Number(offset)) : 0);
-  const safeLimit = Math.max(10, Math.min(2000, Number.isFinite(Number(limit)) ? Math.floor(Number(limit)) : 50));
-  const filtered = allFiltered.slice(safeOffset, safeOffset + safeLimit);
-  const totalFiltered = allFiltered.length;
-  const hasMore = safeOffset + filtered.length < totalFiltered;
-
   const modelsBreakdown = Array.from(byModel.values())
     .map((m) => {
       const med = medianNumber(m._ttfts);
@@ -1242,6 +1274,41 @@ export function queryTelemetryDashboard({
     slotCount: 12,
   });
 
+  // Compute local-only Prompt Cache heat & 5-minute TTL countdown directly from local requests (0 extra I/O, 0 RPCs).
+  const CACHE_TTL_MS = 5 * 60_000;
+  const CACHE_WARM_WINDOW_MS = 90_000;
+  let latestLocalReq = null;
+  let recentDropCount = 0;
+  for (const r of enriched) {
+    if (convoFilter && r.conversationId !== convoFilter) continue;
+    if (r.anomaly && nowMs - r.timestampMs <= 60 * 60_000) recentDropCount += 1;
+    if (!latestLocalReq || r.timestampMs > latestLocalReq.timestampMs || (r.timestampMs === latestLocalReq.timestampMs && r.stepIndex > latestLocalReq.stepIndex)) {
+      latestLocalReq = r;
+    }
+  }
+  const cacheAgeMs = latestLocalReq ? Math.max(0, nowMs - latestLocalReq.timestampMs) : null;
+  const remainingTtlMs = cacheAgeMs !== null ? Math.max(0, CACHE_TTL_MS - cacheAgeMs) : 0;
+  let cacheState = 'idle';
+  if (latestLocalReq) {
+    if (remainingTtlMs === 0) cacheState = 'cold';
+    else if (remainingTtlMs <= CACHE_WARM_WINDOW_MS) cacheState = 'warm';
+    else if ((latestLocalReq.cacheReadTokens || 0) > 0 || (latestLocalReq.cacheHitPct || 0) >= 20) cacheState = 'hot';
+    else cacheState = 'warm';
+  }
+  const cacheHealth = {
+    state: cacheState,
+    ttlMs: CACHE_TTL_MS,
+    remainingTtlMs,
+    ageMs: cacheAgeMs,
+    lastTimestampMs: latestLocalReq?.timestampMs || 0,
+    lastModel: latestLocalReq?.model || '',
+    lastConversationId: latestLocalReq?.conversationId || '',
+    lastHitPct: latestLocalReq ? Number((latestLocalReq.cacheHitPct || 0).toFixed(1)) : 0,
+    lastCacheReadTokens: latestLocalReq?.cacheReadTokens || 0,
+    lastInputTokens: latestLocalReq?.inputTokens || 0,
+    recentDropCount,
+  };
+
   return {
     ok: true,
     range,
@@ -1249,6 +1316,7 @@ export function queryTelemetryDashboard({
     conversationId: convoFilter,
     updatedAtMs: nowMs,
     todaySummary,
+    cacheHealth,
     summary: {
       totalRequests,
       totalTokens: totalInput + totalOutput,
@@ -1270,12 +1338,25 @@ export function queryTelemetryDashboard({
     modelsBreakdown,
     modelHealth,
     heatmap,
+    allFiltered,
+  };
+}
+
+function formatTelemetryPage(prepared, { offset = 0, limit = 50, coverage } = {}) {
+  const { allFiltered, ...summary } = prepared;
+  const safeOffset = Math.max(0, Number.isFinite(Number(offset)) ? Math.floor(Number(offset)) : 0);
+  const safeLimit = Math.max(10, Math.min(2000, Number.isFinite(Number(limit)) ? Math.floor(Number(limit)) : 50));
+  const filtered = allFiltered.slice(safeOffset, safeOffset + safeLimit);
+  const totalFiltered = allFiltered.length;
+  return {
+    ...summary,
+    coverage,
     pagination: {
       totalFiltered,
       offset: safeOffset,
       limit: safeLimit,
       returned: filtered.length,
-      hasMore,
+      hasMore: safeOffset + filtered.length < totalFiltered,
     },
     requests: filtered.map((r) => ({
       ...r,
@@ -1283,5 +1364,38 @@ export function queryTelemetryDashboard({
       cacheHitPct: Number((r.cacheHitPct || 0).toFixed(1)),
       costUsd: Number((r.costUsd || 0).toFixed(5)),
     })),
+  };
+}
+
+export function queryTelemetryDashboard(options = {}) {
+  const coverage = { discoveredConversations: 0, selectedConversations: 0 };
+  const localReqs = readLocalBrainRequests({ ...options, coverage });
+  return formatTelemetryPage(prepareTelemetryDashboard({ ...options, localReqs }), { ...options, coverage });
+}
+
+export function createTelemetryDashboardReader({ readLocal = readLocalBrainRequests, now = Date.now, snapshotTtlMs = 8000 } = {}) {
+  let snapshot = null;
+  let lastExtra = null;
+  let lastPrices = null;
+  const summaries = new Map();
+  return (options = {}) => {
+    const nowMs = now();
+    if (!snapshot || nowMs - snapshot.at >= snapshotTtlMs) {
+      const coverage = { discoveredConversations: 0, selectedConversations: 0 };
+      snapshot = { localReqs: readLocal({ coverage }), coverage, at: nowMs };
+      summaries.clear();
+    }
+    if (options.extraRequests !== lastExtra || options.pricingRevision !== lastPrices) {
+      lastExtra = options.extraRequests;
+      lastPrices = options.pricingRevision;
+      summaries.clear();
+    }
+    const key = JSON.stringify([options.range, options.date, options.conversationId, options.model, options.status, options.search]);
+    let prepared = summaries.get(key);
+    if (!prepared) {
+      prepared = prepareTelemetryDashboard({ ...options, localReqs: snapshot.localReqs, nowMs });
+      lruSet(summaries, key, prepared, 4);
+    }
+    return formatTelemetryPage(prepared, { ...options, coverage: snapshot.coverage });
   };
 }

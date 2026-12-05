@@ -1,22 +1,21 @@
 // Aux Pane Sidecar UI server for AGY Claude Style (agy-claude-style).
 // Uses Antigravity built-in sidecar_sdk and exits cleanly via host /healthz watchdog.
+import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, unlinkSync, watch } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { queryTelemetryDashboard } from './lib/telemetry-db.mjs';
+import { createTelemetryWorker } from './lib/telemetry-worker.mjs';
 import { createPricingStore } from './lib/pricing.mjs';
-import { createQuotaTracker } from './lib/quota-tracker.mjs';
 import { fetchSshRemoteRequests, listConfiguredSshHosts } from './lib/ssh-remote.mjs';
-import { fetchSubagentTree } from './lib/subagent-tree.mjs';
+import { fetchSubagentTree, isKnownIdle } from './lib/subagent-tree.mjs';
 import { SidecarOwner } from './lib/sidecar-owner.mjs';
 import { createWallpaperStore } from './lib/wallpaper-store.mjs';
 import {
   createUpdateManager,
   openExternalReleaseUrl,
   resolveInstalledVersion,
-  triggerHotReloadAfterUpdate,
 } from './lib/updater.mjs';
 import {
   buildProxyLaunchOptions,
@@ -30,6 +29,7 @@ const require = createRequire(import.meta.url);
 let cdp = require('../../cdp.js');
 let { injectOnce, createWatchController } = require('../../inject.js');
 const lifecycle = require('../../plugin/host-lifecycle.js');
+const petEggs = require('../../pet-eggs.js');
 const { createWallpaperMediaServer } = require('../../wallpaper-server.js');
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -221,6 +221,40 @@ function safeCall(fn, fallback) {
   }
 }
 
+async function readClientQuotaSnapshot(after = '', bridge = cdp) {
+  let session;
+  try {
+    const port = bridge.readPort();
+    if (!port) return null;
+    const pages = (await bridge.listPages(port)).filter((page) =>
+      page.type === 'page' && /^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d+(?:\/|$)/i.test(page.url)
+    );
+    if (pages.length !== 1) return null;
+    const ws = new URL(pages[0].webSocketDebuggerUrl);
+    if (ws.protocol !== 'ws:' || !['127.0.0.1', 'localhost', '[::1]'].includes(ws.hostname) || ws.port !== String(port)) {
+      return null;
+    }
+    session = await bridge.CdpSession.connect(ws.href, 1200);
+    const revision = typeof after === 'string' && /^[a-z0-9]+:\d+$/.test(after) ? after : '';
+    const snapshot = await session.evaluate(
+      `window.__agClaudeStyle?.waitForQuotaSnapshot?.(${JSON.stringify(revision)}) ?? null`,
+      true
+    );
+    if (!snapshot || typeof snapshot.revision !== 'string' || !Array.isArray(snapshot.pools)) return null;
+    return {
+      revision: snapshot.revision,
+      observedAt: Number.isFinite(snapshot.observedAt) ? snapshot.observedAt : null,
+      pools: snapshot.pools.filter((pool) =>
+        typeof pool?.name === 'string' && Number.isFinite(pool.remainingPct) && pool.remainingPct >= 0 && pool.remainingPct <= 100
+      ).map(({ name, remainingPct }) => ({ name, remainingPct })),
+    };
+  } catch {
+    return null;
+  } finally {
+    session?.close();
+  }
+}
+
 async function getPanelStatus(updateMgr = sharedUpdateManager) {
   const config = safeCall(() => cdp.readConfig(), { ...cdp.DEFAULT_CONFIG });
   const watcher = safeCall(() => readWatcherStatus(), { alive: false, pid: null });
@@ -389,11 +423,13 @@ async function maybeAutoRelaunchForProxyColdStart({
   resetGuardFn = cdp.resetRelaunchGuard,
   isRelaunchInProgressFn = cdp.isRelaunchInProgress,
   relaunchFn = cdp.relaunchAntigravityWithCdp,
+  isIdleFn = isKnownIdle,
   nowMs = Date.now(),
   logFn = null,
 } = {}) {
   const cfg = readConfigFn();
-  if (!cfg || cfg.proxyEnabled !== true) return { triggered: false, reason: 'disabled' };
+  if (cfg?.proxyEnabled !== true || cfg.autoRelaunchWithCdp !== true) return { triggered: false, reason: 'disabled' };
+  if (!(await isIdleFn())) return { triggered: false, reason: 'host-busy-or-unknown' };
   const normalizedUrl = normalizeProxyUrl(cfg.proxyUrl);
   if (!normalizedUrl) return { triggered: false, reason: 'invalid-url' };
 
@@ -471,14 +507,18 @@ async function startPanelSidecar() {
 
   const uiDir = join(__dirname, 'ui');
   const uiAssets = [
-    ['/ui/panel.css', 'panel.css', 'text/css; charset=utf-8'],
-    ['/ui/control-tab.js', 'control-tab.js', 'application/javascript; charset=utf-8'],
-    ['/ui/dashboard-tab.js', 'dashboard-tab.js', 'application/javascript; charset=utf-8'],
-    ['/ui/remote-tab.js', 'remote-tab.js', 'application/javascript; charset=utf-8'],
+    ['/ui/panel.css', join(uiDir, 'panel.css'), 'text/css; charset=utf-8'],
+    ['/ui/control-tab.js', join(uiDir, 'control-tab.js'), 'application/javascript; charset=utf-8'],
+    ['/ui/dashboard-tab.js', join(uiDir, 'dashboard-tab.js'), 'application/javascript; charset=utf-8'],
+    ['/ui/remote-tab.js', join(uiDir, 'remote-tab.js'), 'application/javascript; charset=utf-8'],
+    ['/ui/pet-stage.js', join(uiDir, 'pet-stage.js'), 'application/javascript; charset=utf-8'],
+    ['/ui/mascot-core.js', join(PLUGIN_INSTALL_DIR, 'mascot-core.js'), 'application/javascript; charset=utf-8'],
+    ['/ui/pet-eggs.js', join(PLUGIN_INSTALL_DIR, 'pet-eggs.js'), 'application/javascript; charset=utf-8'],
+    ['/ui/crab-assets.js', join(PLUGIN_INSTALL_DIR, 'crab-assets.js'), 'application/javascript; charset=utf-8'],
   ];
-  for (const [route, fileName, contentType] of uiAssets) {
+  for (const [route, absPath, contentType] of uiAssets) {
     app.page(route, () => {
-      const content = readFileSync(join(uiDir, fileName), 'utf8');
+      const content = readFileSync(absPath, 'utf8');
       return new Response(content, {
         status: 200,
         contentType,
@@ -519,6 +559,13 @@ async function startPanelSidecar() {
     return { ok: true, removed };
   }), 'POST');
   app.api('/api/relaunch', guardApi(async () => {
+    const activity = await fetchSubagentTree({ force: true });
+    if (activity.hasActiveWork || activity.running.length > 0) {
+      return new Response(JSON.stringify({ ok: false, error: 'Antigravity has active tasks. Wait for them to finish before restarting.' }), {
+        status: 409,
+        contentType: 'application/json',
+      });
+    }
     const cfg = cdp.readConfig();
     if (typeof cdp.resetRelaunchGuard === 'function') {
       cdp.resetRelaunchGuard({ reason: 'manual-relaunch' });
@@ -567,21 +614,10 @@ async function startPanelSidecar() {
     }
   }
 
-  const pricingStore = createPricingStore({
-    cachePath: join(cdp.STATE_DIR, 'pricing-cache.json'),
-  });
+  const pricingCachePath = join(cdp.STATE_DIR, 'pricing-cache.json');
+  const pricingStore = createPricingStore({ cachePath: pricingCachePath });
+  const telemetry = createTelemetryWorker(pricingCachePath);
   void pricingStore.refresh({ force: false });
-
-  const quotaTracker = createQuotaTracker({
-    filePath: join(cdp.STATE_DIR, 'quota-daily.json'),
-    ownsFn: sidecarOwner ? () => sidecarOwner.owns() : null,
-    allowRediscover: !isTestHost,
-  });
-  void quotaTracker.sampleNow({ force: true });
-  const quotaTimer = setInterval(() => {
-    void quotaTracker.sampleNow({ force: false });
-  }, 60_000);
-  if (typeof quotaTimer.unref === 'function') quotaTimer.unref();
 
   if (String(process.env.ANTIGRAVITY_LS_ADDRESS || '').trim() !== 'test.invalid') {
     // Fallback check in case startPanelSidecar() was called directly without the top-level boot trigger
@@ -602,21 +638,8 @@ async function startPanelSidecar() {
   app.api('/api/update/apply', guardApi(async (data) => {
     const res = await sharedUpdateManager.apply({
       targetVersion: String(data?.targetVersion || ''),
-      downloadUrl: String(data?.downloadUrl || ''),
     });
-    if (res?.ok && !res.alreadyLatest) {
-      const t = setTimeout(() => {
-        void triggerHotReloadAfterUpdate({
-          injectOnceFn: injectOnce,
-          installDir: PLUGIN_INSTALL_DIR,
-          stateDir: cdp.STATE_DIR,
-          cdpModule: cdp,
-        }).catch(() => {});
-      }, 350);
-      if (typeof t.unref === 'function') t.unref();
-      return { ...res, reloadScheduled: true };
-    }
-    return res;
+    return res?.ok && !res.alreadyLatest ? { ...res, requiresRestart: true } : res;
   }), 'POST');
 
   app.api('/api/update/open-url', guardApi(async (data) => {
@@ -641,6 +664,97 @@ async function startPanelSidecar() {
     return await fetchSubagentTree();
   }), 'GET');
 
+  function readStateJson(fileName, fallback) {
+    try {
+      const fp = join(cdp.STATE_DIR, fileName);
+      if (!existsSync(fp)) return fallback;
+      const parsed = JSON.parse(readFileSync(fp, 'utf8'));
+      return parsed && typeof parsed === 'object' ? parsed : fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
+  app.api('/api/cockpit/guard', guardApi(async () => {
+    const hookState = readStateJson('hook-state.json', {
+      totalTrips: 0,
+      totalRedToGreen: 0,
+      greenStreak: 0,
+      lastTool: null,
+    });
+    const cpStore = readStateJson('checkpoints.json', { items: [] });
+    const evStore = readStateJson('pet-events.json', { seq: 0, events: [] });
+    const checkpoints = Array.isArray(cpStore.items) ? cpStore.items.slice(0, 15) : [];
+    const petEvents = Array.isArray(evStore.events) ? evStore.events.slice(-20) : [];
+    return {
+      ok: true,
+      guard: {
+        totalTrips: Number(hookState.totalTrips) || 0,
+        totalRedToGreen: Number(hookState.totalRedToGreen) || 0,
+        greenStreak: Number(hookState.greenStreak) || 0,
+        lastTool: hookState.lastTool || null,
+      },
+      checkpoints,
+      petEventsSeq: Number(evStore.seq) || 0,
+      petEvents,
+    };
+  }), 'GET');
+
+  app.api('/api/cockpit/checkpoint/diff', guardApi(async (data) => {
+    const targetId = String(data?.id || '').trim();
+    if (!targetId) return { ok: false, error: 'Missing checkpoint id' };
+    const cpStore = readStateJson('checkpoints.json', { items: [] });
+    const item = (Array.isArray(cpStore.items) ? cpStore.items : []).find((c) => c && c.id === targetId);
+    if (!item || !item.repoRoot || !/^[0-9a-f]{4,40}$/i.test(String(item.ref || ''))) {
+      return { ok: false, error: 'Checkpoint not found' };
+    }
+    try {
+      const stat = String(
+        execFileSync('git', ['show', '--stat', '--oneline', '--no-color', item.ref], {
+          cwd: item.repoRoot,
+          encoding: 'utf8',
+          timeout: 2500,
+          windowsHide: true,
+          stdio: ['ignore', 'pipe', 'ignore'],
+        }) || ''
+      )
+        .trim()
+        .slice(0, 4000);
+      return { ok: true, id: item.id, ref: item.ref, repoName: item.repoName || '', stat };
+    } catch (err) {
+      return { ok: false, error: err?.message || 'Unable to inspect checkpoint' };
+    }
+  }), 'POST');
+
+  app.api('/api/pet/profile', guardApi(async () => {
+    const raw = readStateJson('pet-profile.json', null);
+    return { ok: true, profile: petEggs.normalizeProfile(raw) };
+  }), 'GET');
+
+  app.api('/api/pet/profile', guardApi(async (data) => {
+    const cur = petEggs.normalizeProfile(readStateJson('pet-profile.json', null));
+    const incoming = petEggs.normalizeProfile(data?.profile || data || {});
+    const merged = petEggs.normalizeProfile({
+      affinity: Math.max(cur.affinity, incoming.affinity),
+      snacksFed: Math.max(cur.snacksFed, incoming.snacksFed),
+      pokes: Math.max(cur.pokes, incoming.pokes),
+      pets: Math.max(cur.pets, incoming.pets),
+      unlocked: [...new Set([...cur.unlocked, ...incoming.unlocked])],
+      highScoreBugCatcher: Math.max(cur.highScoreBugCatcher, incoming.highScoreBugCatcher),
+      updatedAtMs: Date.now(),
+    });
+    try {
+      mkdirSync(cdp.STATE_DIR, { recursive: true });
+      cdp.writeFileAtomic(join(cdp.STATE_DIR, 'pet-profile.json'), JSON.stringify(merged, null, 2) + '\n');
+    } catch {}
+    return { ok: true, profile: merged };
+  }), 'POST');
+
+  app.api('/api/quota/snapshot', guardApi(async (data) => ({
+    ok: true,
+    snapshot: await readClientQuotaSnapshot(data?.after),
+  })), 'POST');
+
   app.api('/api/telemetry', guardApi(async (data) => {
     const cfg = cdp.readConfig();
     const range = String(data?.range || '7d');
@@ -662,9 +776,9 @@ async function startPanelSidecar() {
       }
       lastSshSync = sshInfo;
     }
-    const extraRequests = includeSsh && sshInfo.ok ? sshInfo.requests : [];
-    // Decouple local SQLite/JSONL dashboard load from remote quota RPC so dashboard renders instantly.
-    const dash = queryTelemetryDashboard({
+    const extraRequests = includeSsh && sshInfo.ok ? sshInfo.requests : null;
+    const pricing = pricingStore.getMeta();
+    const dash = await telemetry.query({
       range,
       date,
       conversationId,
@@ -674,29 +788,11 @@ async function startPanelSidecar() {
       offset,
       limit,
       extraRequests,
-      priceLookup: pricingStore.lookupPrice,
+      pricingRevision: pricing.updatedAtMs,
     });
-    let weeklyQuota;
-    if (data?.syncSsh) {
-      let raceTimer = null;
-      try {
-        weeklyQuota = await Promise.race([
-          quotaTracker.sampleNow({ force: true }),
-          new Promise((resolveTimeout) => {
-            raceTimer = setTimeout(() => resolveTimeout(quotaTracker.getSummary()), 2500);
-          }),
-        ]);
-      } finally {
-        if (raceTimer) clearTimeout(raceTimer);
-      }
-    } else {
-      weeklyQuota = quotaTracker.getSummary();
-      void quotaTracker.sampleNow({ force: false });
-    }
     return {
       ...dash,
-      weeklyQuota,
-      pricing: pricingStore.getMeta(),
+      pricing,
       ssh: {
         enabled: includeSsh,
         host: sshHost,
@@ -962,7 +1058,7 @@ async function startPanelSidecar() {
   const shutdown = async (reason = 'shutdown') => {
     if (shuttingDown) return;
     shuttingDown = true;
-    clearInterval(quotaTimer);
+    telemetry.close();
     if (watchStandbyTimer) {
       clearInterval(watchStandbyTimer);
       watchStandbyTimer = null;
@@ -1089,6 +1185,7 @@ export {
   isLocalHostRequest,
   inspectCompanionPlugin,
   readWatcherStatus,
+  readClientQuotaSnapshot,
   resolveCdpPollStatus,
   getPanelStatus,
   applyConfigUpdate,

@@ -1,10 +1,6 @@
 #!/usr/bin/env bash
-# AGY Claude Style - macOS & Linux One-Liner Installer / Updater / Uninstaller
-# Zero external Node.js or Git required on target machine.
-# Install / Update:
-#   curl -fsSL https://raw.githubusercontent.com/0DNANCY/agy-claude-style/main/install.sh | bash
-# Uninstall:
-#   curl -fsSL https://raw.githubusercontent.com/0DNANCY/agy-claude-style/main/install.sh | bash -s -- --uninstall
+# AGY Claude Style - macOS and Linux installer, updater and uninstaller.
+# Run the script from a verified release archive.
 set -euo pipefail
 
 PLUGIN_NAME="agy-claude-style"
@@ -219,43 +215,6 @@ JS
   fi
 }
 
-call_running_ls() {
-  local method="$1" body="$2"
-  is_sandbox && return 1
-  local daemon_dir="${GEMINI_DIR}/antigravity/daemon"
-  [ -d "$daemon_dir" ] || return 1
-  local any_ok=1
-  for f in "$daemon_dir"/*.json; do
-    [ -f "$f" ] || continue
-    local info=""
-    if [ "$JSON_BIN" = "python3" ]; then
-      info="$(python3 - "$f" <<'PY' 2>/dev/null || true
-import json, os, sys
-try:
-    d = json.load(open(sys.argv[1], 'r', encoding='utf-8'))
-    pid, port, csrf = int(d['pid']), int(d['httpPort']), str(d['csrfToken'])
-    os.kill(pid, 0)
-    print(f"{port} {csrf}")
-except Exception:
-    pass
-PY
-)"
-    fi
-    [ -n "$info" ] || continue
-    local port="${info%% *}" csrf="${info#* }"
-    if curl -fsS --max-time 3 -X POST \
-      "http://127.0.0.1:${port}/exa.language_server_pb.LanguageServerService/${method}" \
-      -H "Content-Type: application/json" \
-      -H "Connect-Protocol-Version: 1" \
-      -H "x-codeium-csrf-token: ${csrf}" \
-      -H "x-antigravity-csrf-token: ${csrf}" \
-      -d "$body" >/dev/null 2>&1; then
-      any_ok=0
-    fi
-  done
-  return "$any_ok"
-}
-
 cleanup_legacy_artifacts() {
   local cleaned="false"
   local plist app_path legacy_dir
@@ -297,16 +256,40 @@ read_installed_version() {
   fi
 }
 
-extract_zip_safe() {
+extract_zip_safe() (
+  set -euo pipefail
   local zip_path="$1" dest_dir="$2"
+  if [ "$(wc -c < "$zip_path")" -gt 67108864 ]; then
+    echo '[!] Plugin archive is too large' >&2
+    return 1
+  fi
   mkdir -p "$dest_dir"
   local tmp_extract
   tmp_extract="$(mktemp -d)"
-  trap 'rm -rf "$tmp_extract"' RETURN
-  if command -v unzip >/dev/null 2>&1; then
-    unzip -q -o "$zip_path" -d "$tmp_extract"
-  elif [ "$JSON_BIN" = "python3" ]; then
-    python3 -m zipfile -e "$zip_path" "$tmp_extract"
+  trap 'rm -rf "$tmp_extract"' EXIT
+  if [ "$JSON_BIN" = "python3" ]; then
+    python3 - "$zip_path" "$tmp_extract" <<'PY'
+import pathlib, stat, sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as archive:
+    seen = set()
+    size = 0
+    for item in archive.infolist():
+        path = pathlib.PurePosixPath(item.filename)
+        key = str(path).casefold()
+        size += item.file_size
+        if (path.is_absolute() or ".." in path.parts or "\\" in item.filename or ":" in item.filename
+                or stat.S_ISLNK(item.external_attr >> 16) or key in seen or size > 128 * 1024 * 1024):
+            raise SystemExit("Unsafe, duplicate or oversized archive entry")
+        seen.add(key)
+    archive.extractall(sys.argv[2])
+PY
+  elif command -v unzip >/dev/null 2>&1; then
+    local total
+    total="$(unzip -l "$zip_path" | awk 'END {print $1}')"
+    [[ "$total" =~ ^[0-9]+$ ]] && [ "$total" -le 134217728 ] || return 1
+    if unzip -Z -l "$zip_path" | awk '/^l/ {links=1} END {exit !links}'; then return 1; fi
+    unzip -Z1 "$zip_path" | awk '/(^\/|(^|\/)\.\.(\/|$)|[:\\])/ {exit 1}'
+    unzip -n -q "$zip_path" -d "$tmp_extract"
   else
     echo "[!] Neither unzip nor python3 is available to extract $zip_path" >&2
     exit 1
@@ -324,7 +307,7 @@ extract_zip_safe() {
     fi
   fi
   copy_source_dir "$src_root" "$dest_dir"
-}
+)
 
 copy_source_dir() {
   local src="$1" dst="$2"
@@ -333,7 +316,7 @@ copy_source_dir() {
   while IFS= read -r -d '' file; do
     local rel="${file#${src%/}/}"
     case "$rel" in
-      .git/*|dist/*|node_modules/*|installer/*|test/*|*/.DS_Store|.DS_Store|Thumbs.db|.watch.pid|watch.log|config.json)
+      .git/*|dist/*|node_modules/*|installer/*|test/*|wallpapers/*|*/.DS_Store|.DS_Store|Thumbs.db|.watch.pid|watch.log|config.json)
         continue
         ;;
     esac
@@ -345,37 +328,140 @@ copy_source_dir() {
   echo "$count"
 }
 
-resolve_download_url() {
-  if [ -n "$REQ_VERSION" ]; then
-    local tag="${REQ_VERSION#v}"
-    echo "https://github.com/${REPO_OWNER}/${REPO_NAME}/releases/download/v${tag}/agy-claude-style-v${tag}.zip"
-    return
+resolve_release_version() {
+  local tag="$REQ_VERSION"
+  if [ -z "$tag" ]; then
+    local body
+    body="$(curl -fsSL --max-time 15 -H 'User-Agent: agy-claude-style-installer' \
+      "https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/releases/latest")"
+    case "$JSON_BIN" in
+      python3) tag="$(printf '%s' "$body" | python3 -c 'import json,sys; print(json.load(sys.stdin)["tag_name"])')" ;;
+      node) tag="$(printf '%s' "$body" | node -e 'console.log(JSON.parse(require("fs").readFileSync(0,"utf8")).tag_name)')" ;;
+      *) echo '[!] A JSON parser is required to select the latest release. Set --version explicitly.' >&2; return 1 ;;
+    esac
   fi
-  local latest_url=""
-  if command -v curl >/dev/null 2>&1; then
-    local json
-    json="$(curl -fsSL --max-time 10 -H "User-Agent: agy-claude-style-installer/4.0.0" \
-      "https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases/latest" 2>/dev/null || true)"
-    if [ -n "$json" ] && [ "$JSON_BIN" = "python3" ]; then
-      latest_url="$(python3 - "$json" <<'PY' 2>/dev/null || true
-import json, re, sys
-try:
-    rel = json.loads(sys.argv[1])
-    for a in rel.get('assets') or []:
-        if re.match(r'^agy-claude-style-v.*\.zip$', str(a.get('name', ''))):
-            print(a.get('browser_download_url', ''))
-            break
-except Exception:
-    pass
-PY
-)"
+  if [[ ! "$tag" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+    echo '[!] Invalid release version' >&2
+    return 1
+  fi
+  printf '%s\n' "${tag#v}"
+}
+
+install_verified_payload() (
+  set -euo pipefail
+  local parent target work stage previous lock archive asset release expected checksums actual count manifest_name
+  parent="$(dirname "$INSTALL_DIR")"
+  mkdir -p "$parent"
+  parent="$(cd -P "$parent" && pwd)"
+  target="$parent/$(basename "$INSTALL_DIR")"
+  if [ "$target" = '/' ] || [ "$target" = '//' ] || [ "$target" = "$parent/." ] || [ "$target" = "$parent/.." ]; then
+    echo '[!] Unsafe plugin installation directory' >&2
+    return 1
+  fi
+  work="$parent/.$(basename "$target").update"
+  mkdir -p "$work"
+  [ ! -L "$work" ] || return 1
+  lock="$work/lock"
+  if ! (set -C; printf '%s\n' "$$" > "$lock") 2>/dev/null; then
+    local recovery="$lock.recovery" owner
+    (set -C; printf '%s\n' "$$" > "$recovery") 2>/dev/null || return 1
+    owner="$(cat "$lock" || true)"
+    if [[ ! "$owner" =~ ^[0-9]+$ ]] || [ "$owner" -le 0 ] || kill -0 "$owner" 2>/dev/null; then
+      rm -f "$recovery"
+      echo '[!] Another plugin installation is in progress' >&2
+      return 1
+    fi
+    rm -f "$lock"
+    (set -C; printf '%s\n' "$$" > "$lock") || { rm -f "$recovery"; return 1; }
+    rm -f "$recovery"
+  fi
+  previous="$work/previous"
+  stage=''
+  archive=''
+  cleanup_install() {
+    local status=$?
+    if [ ! -e "$target" ] && [ -d "$previous" ]; then mv "$previous" "$target" || true; fi
+    if [ -n "$stage" ] && [ -d "$stage" ]; then rm -rf "$stage"; fi
+    rm -f "$lock"
+    return "$status"
+  }
+  trap cleanup_install EXIT
+  if [ ! -e "$target" ] && [ -d "$previous" ]; then mv "$previous" "$target"; fi
+  if [ -e "$target" ]; then
+    if [ -L "$target" ] || [ ! -d "$target" ] || [ -e "$target/.git" ]; then
+      echo '[!] Unsafe plugin installation directory' >&2
+      return 1
+    fi
+    if [ -n "$(ls -A "$target")" ]; then
+      manifest_name="$(read_manifest_field "$target" name)"
+      if [ "$manifest_name" != "$PLUGIN_NAME" ]; then
+        echo '[!] Refusing to replace an unrelated directory' >&2
+        return 1
+      fi
     fi
   fi
-  if [ -n "$latest_url" ]; then
-    echo "$latest_url"
+  if [ -d "$previous" ]; then rm -rf "$previous"; fi
+  stage="$(mktemp -d "$work/stage-XXXXXX")"
+  expected="${REQ_VERSION#v}"
+  if [ -n "$SOURCE_DIR" ]; then
+    count="$(copy_source_dir "$SOURCE_DIR" "$stage")"
   else
-    echo "https://github.com/${REPO_OWNER}/${REPO_NAME}/archive/refs/heads/main.zip"
+    archive="$ARCHIVE_PATH"
+    if [ -z "$archive" ]; then
+      expected="$(resolve_release_version)"
+      asset="agy-claude-style-v$expected.zip"
+      release="https://github.com/$REPO_OWNER/$REPO_NAME/releases/download/v$expected"
+      checksums="$(curl -fsSL --max-time 30 --max-filesize 65536 "$release/SHA256SUMS.txt")"
+      local sha
+      sha="$(printf '%s\n' "$checksums" | awk -v name="$asset" '$2 == name || $2 == "*" name {print tolower($1)}')"
+      if [[ ! "$sha" =~ ^[a-f0-9]{64}$ ]]; then
+        echo '[!] Official release checksum is missing or ambiguous' >&2
+        return 1
+      fi
+      archive="$stage/$asset"
+      curl -fsSL --max-time 60 --max-filesize 67108864 "$release/$asset" -o "$archive"
+      if command -v sha256sum >/dev/null 2>&1; then
+        actual="$(sha256sum "$archive" | awk '{print $1}')"
+      else
+        actual="$(shasum -a 256 "$archive" | awk '{print $1}')"
+      fi
+      if [ "$actual" != "$sha" ]; then
+        echo '[!] Release SHA-256 verification failed' >&2
+        return 1
+      fi
+    fi
+    count="$(extract_zip_safe "$archive" "$stage")"
+    case "$archive" in "$stage/"*) rm -f "$archive" ;; esac
   fi
+  local incoming_version
+  incoming_version="$(read_manifest_field "$stage" version)"
+  if [ "$(read_manifest_field "$stage" name)" != "$PLUGIN_NAME" ] || [ -z "$incoming_version" ] ||
+     { [ -n "$expected" ] && [ "$incoming_version" != "$expected" ]; }; then
+    echo '[!] Plugin manifest does not match the selected version' >&2
+    return 1
+  fi
+  local file
+  for file in mcp_config.json plugin/mcp-host.js cdp.js inject.js ui-runtime.js sidecars/panel/sidecar.json sidecars/panel/main.mjs; do
+    [ -f "$stage/$file" ] || { echo "[!] Missing plugin file $file" >&2; return 1; }
+  done
+  for file in config.json wallpapers; do
+    if [ -e "$target/$file" ] && [ ! -L "$target/$file" ] && [ ! -e "$stage/$file" ]; then
+      cp -R "$target/$file" "$stage/$file"
+    fi
+  done
+  if [ -d "$target" ]; then mv "$target" "$previous" || return 1; fi
+  mv "$stage" "$target" || return 1
+  if [ -d "$previous" ]; then rm -rf "$previous" || true; fi
+  printf '%s\n' "$count"
+)
+
+read_manifest_field() {
+  local manifest="$1/plugin.json" field="$2"
+  case "$JSON_BIN" in
+    python3) python3 -c 'import json,sys; print(json.load(open(sys.argv[1],encoding="utf-8")).get(sys.argv[2],""))' "$manifest" "$field" ;;
+    node) node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"))[process.argv[2]]||"")' "$manifest" "$field" ;;
+    *) echo '[!] A JSON parser is required to verify the plugin manifest' >&2; return 1 ;;
+  esac
 }
 
 emit_json_out() {
@@ -408,17 +494,11 @@ if [ "$MODE" = "status" ]; then
 fi
 
 if [ "$MODE" = "uninstall" ]; then
-  LS_RELOADED="false"
-  if call_running_ls "DeletePlugin" "{\"pluginName\":\"${PLUGIN_NAME}\"}" || \
-     call_running_ls "JetboxWriteState" "{\"plugins\":{\"${PLUGIN_NAME}\":{\"enabled\":false}},\"sidecars\":{\"${SIDECAR_NAME}\":{\"enabled\":false}}}"; then
-    LS_RELOADED="true"
-    sleep 0.35
-  fi
   set_plugin_enabled_in_config "false"
   LEGACY_CLEANED="$(cleanup_legacy_artifacts)"
   rm -rf "$INSTALL_DIR"
   ENABLED="$(read_plugin_enabled)"
-  JSON_PAYLOAD="{\"ok\":true,\"mode\":\"uninstall\",\"installDir\":\"${INSTALL_DIR}\",\"pluginDataDir\":\"${PLUGIN_DATA_DIR}\",\"legacyCleaned\":${LEGACY_CLEANED},\"pluginEnabled\":${ENABLED},\"lsHotReloaded\":${LS_RELOADED}}"
+  JSON_PAYLOAD="{\"ok\":true,\"mode\":\"uninstall\",\"installDir\":\"${INSTALL_DIR}\",\"pluginDataDir\":\"${PLUGIN_DATA_DIR}\",\"legacyCleaned\":${LEGACY_CLEANED},\"pluginEnabled\":${ENABLED},\"lsHotReloaded\":false,\"requiresRestart\":true}"
   emit_json_out "$JSON_PAYLOAD"
   if [ "$SILENT" -eq 0 ]; then
     if [ "$JSON_OUT" -eq 1 ]; then
@@ -426,11 +506,13 @@ if [ "$MODE" = "uninstall" ]; then
     else
       echo "[OK] Uninstalled AGY Claude Style from ${INSTALL_DIR}"
       echo "     User data preserved at ${PLUGIN_DATA_DIR}"
+      echo "     Restart Antigravity to apply the removal."
     fi
   fi
   exit 0
 fi
 
+FILE_COUNT="$(install_verified_payload)"
 mkdir -p "$PLUGIN_DATA_DIR"
 ACTIVE_CFG="${PLUGIN_DATA_DIR}/config.json"
 LEGACY_CFG="$(resolve_legacy_dir)/config.json"
@@ -446,52 +528,23 @@ elif [ -f "$LEGACY_CFG" ]; then
   fi
 fi
 
-if call_running_ls "JetboxWriteState" "{\"plugins\":{\"${PLUGIN_NAME}\":{\"enabled\":false}},\"sidecars\":{\"${SIDECAR_NAME}\":{\"enabled\":false}}}"; then
-  sleep 0.35
-fi
 LEGACY_CLEANED="$(cleanup_legacy_artifacts)"
-
-FILE_COUNT=0
-if [ -n "$SOURCE_DIR" ]; then
-  FILE_COUNT="$(copy_source_dir "$SOURCE_DIR" "$INSTALL_DIR")"
-else
-  TMP_ZIP=""
-  if [ -n "$ARCHIVE_PATH" ]; then
-    ZIP_USE="$ARCHIVE_PATH"
-  else
-    DL_URL="$(resolve_download_url)"
-    TMP_ZIP="$(mktemp "${TMPDIR:-/tmp}/agy-cs-XXXXXX.zip")"
-    [ "$SILENT" -eq 0 ] && echo "[*] Downloading AGY Claude Style from ${DL_URL} ..."
-    curl -fsSL "$DL_URL" -o "$TMP_ZIP"
-    ZIP_USE="$TMP_ZIP"
-  fi
-  FILE_COUNT="$(extract_zip_safe "$ZIP_USE" "$INSTALL_DIR")"
-  [ -n "$TMP_ZIP" ] && rm -f "$TMP_ZIP"
-fi
 
 if [ ! -f "$ACTIVE_CFG" ] && [ -f "${INSTALL_DIR}/config.example.json" ]; then
   cp "${INSTALL_DIR}/config.example.json" "$ACTIVE_CFG"
 fi
 
 set_plugin_enabled_in_config "true"
-LS_RELOADED="false"
-if call_running_ls "JetboxWriteState" "{\"plugins\":{\"${PLUGIN_NAME}\":{\"enabled\":true}},\"sidecars\":{\"${SIDECAR_NAME}\":{\"enabled\":true}}}"; then
-  LS_RELOADED="true"
-fi
 VER="$(read_installed_version)"
 ENABLED="$(read_plugin_enabled)"
 
-JSON_PAYLOAD="{\"ok\":true,\"mode\":\"install\",\"version\":\"${VER}\",\"installDir\":\"${INSTALL_DIR}\",\"pluginDataDir\":\"${PLUGIN_DATA_DIR}\",\"configPath\":\"${ACTIVE_CFG}\",\"preservedExistingConfig\":${PRESERVED},\"migratedLegacyConfig\":${MIGRATED},\"legacyCleaned\":${LEGACY_CLEANED},\"pluginEnabled\":${ENABLED},\"lsHotReloaded\":${LS_RELOADED},\"fileCount\":${FILE_COUNT}}"
+JSON_PAYLOAD="{\"ok\":true,\"mode\":\"install\",\"version\":\"${VER}\",\"installDir\":\"${INSTALL_DIR}\",\"pluginDataDir\":\"${PLUGIN_DATA_DIR}\",\"configPath\":\"${ACTIVE_CFG}\",\"preservedExistingConfig\":${PRESERVED},\"migratedLegacyConfig\":${MIGRATED},\"legacyCleaned\":${LEGACY_CLEANED},\"pluginEnabled\":${ENABLED},\"lsHotReloaded\":false,\"requiresRestart\":true,\"fileCount\":${FILE_COUNT}}"
 emit_json_out "$JSON_PAYLOAD"
 if [ "$SILENT" -eq 0 ]; then
   if [ "$JSON_OUT" -eq 1 ]; then
     printf '%s\n' "$JSON_PAYLOAD"
   else
     echo "[OK] Installed AGY Claude Style v${VER:-?} (${FILE_COUNT} files) -> ${INSTALL_DIR}"
-    if [ "$LS_RELOADED" = "true" ]; then
-      echo "     Hot-enabled via running Antigravity Language Server."
-    else
-      echo "     Enabled in Antigravity config.json (takes effect on Antigravity launch)."
-    fi
+    echo "     Restart Antigravity to load the plugin."
   fi
 fi

@@ -63,6 +63,7 @@
   const usageCore = globalThis.__agCsUsageCore;
   const rippleCore = globalThis.__agCsRippleCore;
   const mascotCore = globalThis.__agCsMascotCore;
+  const petEggs = globalThis.__agCsPetEggs;
   const crabAssets = globalThis.__agCsCrabAssets;
   const effortCore = globalThis.__agCsEffortCore;
   const perfAssets = globalThis.__agCsPerfAssets;
@@ -687,7 +688,7 @@
       if (hasUsableAgentState(liveState)) {
         return normalizeAgentStatePayload(liveState, cascadeId);
       }
-      if (!liveProv || opts.allowTempStream) {
+      if (opts.allowTempStream !== false) {
         const snap = await fetchAgentStateSnapshot(cascadeId, h, opts.timeoutMs || 3500);
         if (hasUsableAgentState(snap)) return normalizeAgentStatePayload(snap, cascadeId);
         if (snap) return normalizeAgentStatePayload(snap, cascadeId);
@@ -814,11 +815,11 @@
     return '';
   }
 
-  // ── Usage Rollup Store (Incremental localStorage cache + live refresh) ──
+  // ── Usage rollups of conversations already loaded in the client ──
   const usageRecords = new Map(); // cascadeId -> record
-  let usageLoading = false;
-  let usageHasData = false;
-  let lastUsageFetchAt = 0;
+  const MAX_USAGE_RECORDS = 160;
+  let usageRevision = 0;
+  let usageSaveTimer = null;
   let bookPick = 0.07; // picks Alice / classic benchmark stably per home mount, refreshed on return
   let activeTab = 'overview';
   let activeRange = 'all';
@@ -832,7 +833,7 @@
         for (const [id, rec] of Object.entries(raw)) {
           if (rec && rec.days) usageRecords.set(id, rec);
         }
-        if (usageRecords.size > 0) usageHasData = true;
+        pruneMapCache(usageRecords, MAX_USAGE_RECORDS, null);
       }
     } catch {}
   }
@@ -845,95 +846,20 @@
     } catch {}
   }
 
-  loadUsageCache();
-
-  async function refreshUsageRollup(force = false) {
-    if (destroyed || usageLoading) return;
-    const h = ensureHooks();
-    if (!h) return;
-    const now = Date.now();
-    if (!force && usageHasData && now - lastUsageFetchAt < 15000) return;
-    const stRollup = h.store.getState();
-    const sums = { ...(stRollup.cascadeTrajectorySummaries || {}), ...(stRollup.trajectorySummaries?.summaries || {}) };
-    const entries = Object.entries(sums).filter(([, s]) => !!s);
-    if (entries.length === 0) {
-      usageHasData = true;
-      renderHomePanel();
-      return;
-    }
-
-    const staleIds = [];
-    const presentIds = new Set();
-    for (const [id, sum] of entries) {
-      presentIds.add(id);
-      const stepCount = Number(sum.stepCount || 0);
-      const lastModSec = Math.floor(
-        typeof usageCore?.tsSec === 'function' ? usageCore.tsSec(sum.lastModifiedTime) : Number(sum.lastModifiedTime?.seconds || 0)
-      );
-      const cached = usageRecords.get(id);
-      const cachedSumSteps = cached && cached.summaryStepCount !== undefined ? cached.summaryStepCount : cached?.stepCount;
-      const isCloudSum = Boolean(sum.cloud === true || cloudOnlyCascadeIds.has(id));
-      const sameVersion =
-        cached &&
-        cached.lastModifiedSec === lastModSec &&
-        (isCloudSum ? true : cachedSumSteps === stepCount);
-      if (!sameVersion) {
-        staleIds.push([id, sum, stepCount, lastModSec]);
-      }
-    }
-    for (const oldId of Array.from(usageRecords.keys())) {
-      if (!presentIds.has(oldId)) usageRecords.delete(oldId);
-    }
-
-    if (staleIds.length === 0) {
-      usageHasData = true;
-      lastUsageFetchAt = now;
-      renderHomePanel();
-      return;
-    }
-
-    usageLoading = true;
-    renderHomePanel();
-    try {
-      const CONCURRENCY = 6;
-      for (let i = 0; i < staleIds.length && !destroyed; i += CONCURRENCY) {
-        const batch = staleIds.slice(i, i + CONCURRENCY);
-        await Promise.all(
-          batch.map(async ([id, sum, stepCount, lastModSec]) => {
-            try {
-              const isCloudSum = Boolean(sum.cloud === true || cloudOnlyCascadeIds.has(id));
-              const res = await resolveTrajectoryPayload(id, sum, h, {
-                allowTempStream: isCloudSum ? !sum?.annotations?.archived : false,
-                timeoutMs: 2500,
-              });
-              if (res) {
-                const rec = usageCore.analyzeTrajectoryForUsage(res, sum, id);
-                usageRecords.set(id, rec);
-              } else if (isCloudSum) {
-                usageRecords.set(id, {
-                  cascadeId: String(id),
-                  stepCount: 0,
-                  summaryStepCount: stepCount,
-                  lastModifiedSec: lastModSec,
-                  subagent: typeof usageCore?.isSubagentSummary === 'function' ? usageCore.isSubagentSummary(sum) : false,
-                  calls: 0,
-                  days: {},
-                });
-              }
-            } catch {}
-          })
-        );
-      }
-      if (!destroyed) {
-        usageHasData = true;
-        lastUsageFetchAt = Date.now();
+  function recordLoadedUsage(cascadeId, record) {
+    usageRecords.delete(cascadeId);
+    usageRecords.set(cascadeId, record);
+    pruneMapCache(usageRecords, MAX_USAGE_RECORDS, null);
+    usageRevision += 1;
+    if (usageSaveTimer === null) {
+      usageSaveTimer = setTimeout(() => {
+        usageSaveTimer = null;
         saveUsageCache();
-      }
-    } finally {
-      usageLoading = false;
-      if (!destroyed) renderHomePanel();
+      }, 1000);
     }
   }
+
+  loadUsageCache();
 
   // ── Home Greeting Copy Manager (reversible) ────────────────────────────
   const replacedGreetings = new Map();
@@ -942,7 +868,6 @@
   function syncGreeting(inHero) {
     if (inHero && !wasHero) {
       bookPick = Math.random();
-      if (cfg.homeLayout === 'studio') refreshUsageRollup(false);
     }
     wasHero = inHero;
 
@@ -1051,24 +976,17 @@
     if (!panel) return;
     const lang = getLang();
     const ui = uiText(lang);
-    const skeleton = !usageHasData && usageLoading;
-    const data = usageCore.aggregateUsageRollup(Array.from(usageRecords.values()), activeRange, bookPick, lang);
     const renderKey = [
       lang,
       activeTab,
       activeRange,
       modelsExpanded ? '1' : '0',
-      skeleton ? 'skel' : 'ready',
-      usageRecords.size,
-      data.sessions,
-      data.calls,
-      data.tokens,
-      data.activeDays,
-      data.peakHour || '',
-      data.model || '',
+      usageRevision,
+      bookPick,
     ].join('|');
     if (!force && renderKey === lastPanelRenderKey && panel.childElementCount > 0) return;
     lastPanelRenderKey = renderKey;
+    const data = usageCore.aggregateUsageRollup(Array.from(usageRecords.values()), activeRange, bookPick, lang);
 
     panel.innerHTML = '';
 
@@ -1131,14 +1049,13 @@
         const cell = document.createElement('div');
         cell.className = 'ag-cs-home-stat';
         cell.setAttribute('data-stat', k);
-        if (skeleton) cell.setAttribute('data-skeleton', '');
         const lbl = document.createElement('span');
         lbl.className = 'ag-cs-home-stat-label';
         lbl.textContent = label;
         const val = document.createElement('span');
         val.className = 'ag-cs-home-stat-value';
-        val.textContent = skeleton ? '' : valText;
-        if (!skeleton) val.title = titleText;
+        val.textContent = valText;
+        val.title = titleText;
         cell.appendChild(lbl);
         cell.appendChild(val);
         stats.appendChild(cell);
@@ -1148,17 +1065,14 @@
       // 26x7 Heatmap grid
       const heat = document.createElement('div');
       heat.className = 'ag-cs-home-heat';
-      if (skeleton) heat.setAttribute('data-skeleton', '');
       const fmt = usageCore.homeShortDateFormat(lang);
       for (const c of data.grid.cells) {
         const sq = document.createElement('span');
         sq.className = 'ag-cs-home-heat-cell';
         sq.setAttribute('data-level', String(c.level));
-        if (!skeleton) {
-          const tip = `${usageCore.homeShortDate(fmt, c.date)} — ${usageCore.formatCompactTokens(c.tokens)} ${ui.tokenUnit || 'tokens'}`;
-          sq.setAttribute('data-tip', tip);
-          sq.setAttribute('aria-label', tip);
-        }
+        const tip = `${usageCore.homeShortDate(fmt, c.date)} — ${usageCore.formatCompactTokens(c.tokens)} ${ui.tokenUnit || 'tokens'}`;
+        sq.setAttribute('data-tip', tip);
+        sq.setAttribute('aria-label', tip);
         heat.appendChild(sq);
       }
       heatTipEl = document.createElement('span');
@@ -1461,6 +1375,7 @@
       previous = performance.now();
       state.waves.disturb(col, row);
       wake();
+      if (typeof notifyCrabRippleSurf === 'function') notifyCrabRippleSurf();
     };
     home.addEventListener('pointerdown', state.onPress, { passive: true });
 
@@ -1500,6 +1415,37 @@
   const MAX_SUBAGENT_TRAJ_CACHE = 80;
   const activeTrajCache = new Map(); // cascadeId -> { fetching, lastMod, lastStep, data }
   const subagentTrajCache = new Map(); // subId -> { stepCount, status, analysis }
+  const EMPTY_TRAJECTORY_SUMMARIES = Object.freeze({});
+  let indexedChildren = null;
+
+  function childSummariesFor(cascadeId, primary, fallback) {
+    if (!indexedChildren || indexedChildren.primary !== primary || indexedChildren.fallback !== fallback) {
+      const byParent = new Map();
+      for (const id of new Set([...Object.keys(primary), ...Object.keys(fallback)])) {
+        const raw = primary[id] || fallback[id];
+        const sum = raw?.summary || raw || {};
+        const meta = sum.trajectoryMetadata;
+        if (!meta?.parentConversationId && !meta?.rootConversationId) continue;
+        const child = {
+          id,
+          parentId: meta.parentConversationId || '',
+          rootId: meta.rootConversationId || '',
+          summary: sum.summary || '',
+          summaryObj: sum,
+          stepCount: Number(sum.stepCount || 0),
+          status: Number(sum.status || 1),
+          createdAt: meta.createdAt || sum.createdTime,
+        };
+        for (const parent of new Set([child.parentId, child.rootId])) {
+          if (!parent || parent === id) continue;
+          if (!byParent.has(parent)) byParent.set(parent, []);
+          byParent.get(parent).push(child);
+        }
+      }
+      indexedChildren = { primary, fallback, byParent };
+    }
+    return indexedChildren.byParent.get(cascadeId) || [];
+  }
   function pruneMapCache(map, maxEntries, protectedKeys) {
     if (!map || map.size <= maxEntries) return;
     for (const k of map.keys()) {
@@ -1512,9 +1458,12 @@
   }
   const knownModelMaxCtx = new Map(); // normalized model base -> maxContextTokens
   const expandedHudGroups = new Set();
-  let cachedQuotaData = null;
-  let quotaFetchPromise = null;
-  let lastQuotaFetchAt = 0;
+  let hostQuotaSnapshot = null;
+  const quotaSnapshotWaiters = new Set();
+  const quotaSnapshotSession = Date.now().toString(36);
+  let quotaSnapshotVersion = 0;
+  let quotaSnapshotKey = '';
+  let publishedQuotaSnapshot = null;
   let openPopover = null;
   let openPopoverAnchor = null;
   let openPopoverCascadeId = '';
@@ -1620,7 +1569,9 @@
       const hit = activeTrajCache.get(cid)?.data;
       if (hit) return hit;
     }
-    return card?._agCsLastData || fallbackData || createEmptyConvoData(cid, getKnownMaxContextForCard(card, fallbackData));
+    const data = card?._agCsLastData || fallbackData;
+    if (data && (cid ? sameCascadeId(data.cascadeId, cid) : !data.cascadeId)) return data;
+    return createEmptyConvoData(cid, getKnownMaxContextForCard(card, data));
   }
 
   function closeContextPopover() {
@@ -1687,41 +1638,70 @@
     // Avoid innerText: reading innerText forces a synchronous Blink layout pass
     // across the whole conversation on every composer sync tick.
     const raw = ed ? readDraftText(ed).trim() : '';
+    if (raw && typeof checkCrabDraftEgg === 'function') checkCrabDraftEgg(raw);
     if (!raw || typeof usageCore.estimateTextTokens !== 'function') {
       return { tokens: 0, chars: 0, cjk: 0, words: 0, codeSymbols: 0 };
     }
     return usageCore.estimateTextTokens(raw);
   }
 
-  async function fetchQuotaData(force = false) {
-    const h = ensureHooks(true);
-    if (!h) return cachedQuotaData;
-    const now = Date.now();
-    if (!force && cachedQuotaData && now - lastQuotaFetchAt < 25000) return cachedQuotaData;
-    if (quotaFetchPromise) return quotaFetchPromise;
-    quotaFetchPromise = (async () => {
-      try {
-        let raw = null;
-        if (typeof h.svc?.retrieveUserQuotaSummary === 'function') {
-          raw = await h.svc.retrieveUserQuotaSummary({});
-        }
-        if (typeof usageCore.normalizeQuotaData === 'function') {
-          const st = h.store?.getState?.() || null;
-          cachedQuotaData = usageCore.normalizeQuotaData(raw, st, st?.credits || null, getLang());
-        }
-        lastQuotaFetchAt = Date.now();
-      } catch {} finally {
-        quotaFetchPromise = null;
+  function readHostQuotaData() {
+    const state = (cachedStore || ensureHooks(true)?.store)?.getState?.();
+    const userStatus = state?.userStatus;
+    const credits = state?.credits;
+    if ((!userStatus && !credits) || typeof usageCore.normalizeQuotaData !== 'function') {
+      hostQuotaSnapshot = null;
+      return null;
+    }
+    const lang = getLang();
+    if (
+      !hostQuotaSnapshot ||
+      hostQuotaSnapshot.userStatus !== userStatus ||
+      hostQuotaSnapshot.credits !== credits ||
+      hostQuotaSnapshot.lang !== lang
+    ) {
+      hostQuotaSnapshot = { userStatus, credits, lang, data: usageCore.normalizeQuotaData(null, userStatus, credits, lang) };
+    }
+    return hostQuotaSnapshot.data;
+  }
+
+  function readHostQuotaSnapshot() {
+    const groups = (readHostQuotaData()?.groups || []).filter((group) => Number.isFinite(group.effectiveRemainingPct));
+    const key = JSON.stringify(groups.map((group) => [
+      group.groupName,
+      group.effectiveRemainingPct,
+      group.buckets.map((bucket) => [bucket.window, bucket.disabled, bucket.remainingPct, bucket.resetSeconds]),
+    ]));
+    if (key !== quotaSnapshotKey) {
+      quotaSnapshotKey = key;
+      publishedQuotaSnapshot = {
+        revision: quotaSnapshotSession + ':' + ++quotaSnapshotVersion,
+        observedAt: groups.length ? Date.now() : null,
+        pools: groups.map((group) => ({ name: group.groupName, remainingPct: group.effectiveRemainingPct })),
+      };
+      for (const finish of quotaSnapshotWaiters) finish(publishedQuotaSnapshot);
+    }
+    return publishedQuotaSnapshot;
+  }
+
+  function waitForHostQuotaSnapshot(after) {
+    const current = readHostQuotaSnapshot();
+    if (destroyed || current.revision !== after) return current;
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => finish(publishedQuotaSnapshot), 2500);
+      function finish(snapshot) {
+        clearTimeout(timer);
+        quotaSnapshotWaiters.delete(finish);
+        resolve(snapshot);
       }
-      return cachedQuotaData;
-    })();
-    return quotaFetchPromise;
+      quotaSnapshotWaiters.add(finish);
+    });
   }
 
   function getActiveQuotaForInfo(data, card) {
     if (typeof usageCore.getActiveQuotaInfo !== 'function') return null;
     const modelLabel = getCurrentModelLabel(card) || data?.lastModel || '';
-    return usageCore.getActiveQuotaInfo(cachedQuotaData, modelLabel);
+    return usageCore.getActiveQuotaInfo(readHostQuotaData(), modelLabel);
   }
 
   function getRingTelemetryForCard(card, data) {
@@ -1809,6 +1789,11 @@
       data?.chatMsgTokens != null ? data.chatMsgTokens : Math.max(0, Number(data?.msgTokens || 0) - toolRes)
     );
     const overhead = Number(data?.overheadTokens || 0);
+    const breakdownPending = Boolean(data?.contextBreakdownIncomplete);
+    const breakdownPendingText = ui.compactionBreakdownPending || 'Waiting for post-compaction context details';
+    const breakdownPendingHtml = breakdownPending
+      ? `<div class="ag-cs-ctx-empty-sm" role="status">${escapeHtml(breakdownPendingText)}</div>`
+      : '';
     const draft = Number(draftEst.tokens || 0);
     const modelName = data?.lastModel || getCurrentModelLabel(card) || ui.activeModelFallback || 'Active Model';
     const remStr = `${formatCompactK(ring.remainingTokens)} / ${formatCompactK(totalW)} (${ring.contextRemainingPct.toFixed(1)}%)`;
@@ -1841,7 +1826,7 @@
       const sysChildren = Array.isArray(data?.sysChildren) ? data.sysChildren : [];
       const toolsChildren = Array.isArray(data?.toolsChildren) ? data.toolsChildren : [];
       const topSteps = Array.isArray(data?.topSteps) ? data.topSteps : [];
-      const segRows = [
+      const segRows = breakdownPending ? [] : [
         {
           id: 'sys',
           color: '#3b82f6',
@@ -1867,10 +1852,12 @@
           color: '#f59e0b',
           label: ui.segToolResults || 'Tool Results',
           val: toolRes,
-          children: topSteps.map((s) => ({ name: s.label || s.name, tokens: s.tokens })),
+          children: topSteps
+            .filter((s) => !['USER_INPUT', 'PLANNER_RESPONSE', 'CHECKPOINT'].includes(s.kind))
+            .map((s) => ({ name: s.label || s.name, tokens: s.tokens })),
         },
       ];
-      if (overhead > 0) {
+      if (overhead > 0 && !breakdownPending) {
         segRows.push({ id: 'overhead', color: '#64748b', label: ui.segOverhead || 'Context Overhead', val: overhead });
       }
       if (draft > 0) {
@@ -1893,6 +1880,7 @@
       const customB = Number(data?.budgets?.customizationTokenBudget || 0);
 
       tabBodyHtml = `
+        ${data?.contextBreakdownIncomplete ? `<div class="ag-cs-ctx-empty-sm">${escapeHtml(ui.compactionBreakdownPending || 'Waiting for post-compaction details.')}</div>` : ''}
         <div class="ag-cs-ctx-kpi-grid">
           <div class="ag-cs-ctx-kpi">
             <span class="ag-cs-ctx-k">${escapeHtml(ui.kpiRemaining || 'Remaining Free')}</span>
@@ -1916,6 +1904,7 @@
           </div>
         </div>
         <div class="ag-cs-ctx-sec-title">${escapeHtml(ui.ctxBreakdownTitle || 'Context Window Breakdown')}</div>
+        ${breakdownPendingHtml}
         <div class="ag-cs-ctx-rows">
           ${segRows
             .map((r) => {
@@ -2006,8 +1995,9 @@
         typeof ui.subagentsHeading === 'function'
           ? ui.subagentsHeading(data?.subagentCount || 0, data?.subagentCalls || 0, formatCompactK(data?.subagentTokens || 0))
           : `Subagents (${data?.subagentCount || 0} · ${data?.subagentCalls || 0} calls · Total ${formatCompactK(data?.subagentTokens || 0)})`;
-      const toolHead =
-        typeof ui.toolResultsHeading === 'function'
+      const toolHead = breakdownPending
+        ? ui.segToolResults || 'Tool Results'
+        : typeof ui.toolResultsHeading === 'function'
           ? ui.toolResultsHeading(formatCompactK(data?.toolResultsTokens || 0))
           : `Tool Results Leaderboard (${formatCompactK(data?.toolResultsTokens || 0)} tok)`;
       tabBodyHtml = `
@@ -2038,7 +2028,7 @@
         <div class="ag-cs-ctx-sec-title">${escapeHtml(toolHead)}</div>
         ${
           toolsList.length === 0
-            ? `<div class="ag-cs-ctx-empty-sm">${escapeHtml(ui.noToolOutputs || 'No tool output data yet.')}</div>`
+            ? breakdownPendingHtml || `<div class="ag-cs-ctx-empty-sm">${escapeHtml(ui.noToolOutputs || 'No tool output data yet.')}</div>`
             : `<div class="ag-cs-ctx-tool-list">
                 ${toolsList
                   .slice(0, 12)
@@ -2057,16 +2047,20 @@
         }
       `;
     } else if (activeHudTab === 'quotas') {
-      const groups = Array.isArray(cachedQuotaData?.groups) ? cachedQuotaData.groups : [];
+      const groups = (readHostQuotaData()?.groups || []).filter((g) => Number.isFinite(g.effectiveRemainingPct));
+      const snapshot = readHostQuotaSnapshot();
+      pop._agCsQuotaRevision = snapshot.revision;
+      const observedAt = snapshot.observedAt ? new Date(snapshot.observedAt).toLocaleTimeString(lang) : '';
       tabBodyHtml = `
         <div class="ag-cs-ctx-sec-title">${escapeHtml(ui.quotaPoolsTitle || 'Model Quota Pools Remaining')}</div>
+        ${observedAt ? `<div class="ag-cs-ctx-empty-sm">${escapeHtml(ui.quotaSnapshotLabel || 'Client snapshot')} · ${escapeHtml(observedAt)}</div>` : ''}
         ${
           groups.length === 0
-            ? `<div class="ag-cs-ctx-empty-sm">${escapeHtml(ui.quotaLoading || 'Loading model quota status…')}</div>`
+            ? `<div class="ag-cs-ctx-empty-sm">${escapeHtml(ui.quotaUnavailable || 'No quota data is available from Antigravity.')}</div>`
             : `<div class="ag-cs-ctx-quota-list">
                 ${groups
                   .map((g) => {
-                    const qPct = typeof g.effectiveRemainingPct === 'number' ? g.effectiveRemainingPct : 0;
+                    const qPct = g.effectiveRemainingPct;
                     const qCol = qPct <= 10 ? '#dc3c3d' : qPct <= 30 ? '#fbb315' : '#257de0';
                     const isAct = activeQuota && activeQuota.groupName === g.groupName;
                     const r5h = fmtBucketReset(g.b5h, lang);
@@ -2125,7 +2119,7 @@
           <span class="ag-cs-ctx-seg-tools" style="width:${pctOf(tools)}%" title="${escapeHtml(ui.toolsShort || 'Tools')}: ${formatCompactK(tools)}"></span>
           <span class="ag-cs-ctx-seg-msgs" style="width:${pctOf(msgs)}%" title="${escapeHtml(ui.segChatMessages || 'Messages')}: ${formatCompactK(msgs)}"></span>
           <span class="ag-cs-ctx-seg-toolres" style="width:${pctOf(toolRes)}%" title="${escapeHtml(ui.segToolResults || 'Tool Results')}: ${formatCompactK(toolRes)}"></span>
-          ${overhead > 0 ? `<span class="ag-cs-ctx-seg-overhead" style="width:${pctOf(overhead)}%;background:#64748b" title="${escapeHtml(ui.segOverhead || 'Context Overhead')}: ${formatCompactK(overhead)}"></span>` : ''}
+          ${overhead > 0 ? `<span class="ag-cs-ctx-seg-overhead" style="width:${pctOf(overhead)}%;background:#64748b" title="${escapeHtml(breakdownPending ? breakdownPendingText : (ui.segOverhead || 'Context Overhead') + ': ' + formatCompactK(overhead))}"></span>` : ''}
           <span class="ag-cs-ctx-seg-draft" data-ag-live-draft-seg="1" style="width:${pctOf(draft)}%" title="${escapeHtml(ui.draftWord || 'Draft')}: ${formatCompactK(draft)}"></span>
         </div>
       </div>
@@ -2170,7 +2164,7 @@
           const safeData = data || createEmptyConvoData(cascadeId, getKnownMaxContextForCard(card, data));
           const textPayload =
             typeof usageCore.buildTelemetryReport === 'function'
-              ? usageCore.buildTelemetryReport(safeData, draftEst, cachedQuotaData, activeQuota, curLang)
+              ? usageCore.buildTelemetryReport(safeData, draftEst, readHostQuotaData(), activeQuota, curLang)
               : JSON.stringify(safeData || {}, null, 2);
 
           const writeClipboard = async () => {
@@ -2205,7 +2199,12 @@
             );
           });
         } else if (act === 'refresh') {
-          Promise.all([fetchActiveConvo(cascadeId, true), fetchQuotaData(true)]).then(([fresh]) => {
+          if (activeHudTab === 'quotas') {
+            renderContextPopoverContent(pop, data, cascadeId);
+            if (openPopoverAnchor) positionPopoverAboveAnchor(pop, openPopoverAnchor);
+            return;
+          }
+          fetchActiveConvo(cascadeId, true).then((fresh) => {
             if (openPopover === pop && pop.isConnected) {
               renderContextPopoverContent(pop, fresh || data, cascadeId);
               if (openPopoverAnchor) positionPopoverAboveAnchor(pop, openPopoverAnchor);
@@ -2277,10 +2276,7 @@
     document.body.appendChild(pop);
     positionPopoverAboveAnchor(pop, anchor);
 
-    Promise.all([
-      cascadeId ? fetchActiveConvo(cascadeId, true) : Promise.resolve(null),
-      fetchQuotaData(false),
-    ]).then(([fresh]) => {
+    if (activeHudTab !== 'quotas' && cascadeId) fetchActiveConvo(cascadeId, true).then((fresh) => {
       if (openPopover === pop && pop.isConnected) {
         const latest = fresh || activeTrajCache.get(cascadeId)?.data || data;
         renderContextPopoverContent(pop, latest, cascadeId);
@@ -2363,12 +2359,10 @@
     if (!h && !liveProv) return null;
     if (h && !h.svc && !h.trajCtx && !liveProv) return null;
     const st = h?.store?.getState?.() || {};
-    const rawPrimary = st.trajectorySummaries?.summaries || {};
-    const rawFallback = st.cascadeTrajectorySummaries || {};
-    const allSummaries = { ...rawFallback, ...rawPrimary };
-    const sumEntry = rawPrimary[cascadeId] || rawFallback[cascadeId] || allSummaries[cascadeId];
+    const rawPrimary = st.trajectorySummaries?.summaries || EMPTY_TRAJECTORY_SUMMARIES;
+    const rawFallback = st.cascadeTrajectorySummaries || EMPTY_TRAJECTORY_SUMMARIES;
+    const sumEntry = rawPrimary[cascadeId] || rawFallback[cascadeId];
     const sum = sumEntry?.summary || sumEntry || {};
-    const isCloud = Boolean(sum?.cloud === true || cloudOnlyCascadeIds.has(cascadeId));
     const liveState = liveProv ? liveProv.getState?.() || null : null;
     if (liveProv) {
       watchAgentStateProvider(cascadeId, liveProv);
@@ -2385,9 +2379,9 @@
       Number(liveSlice?.totalStepsLength || 0),
       liveSteps.length
     );
-    const lastMod = Math.floor(
-      typeof usageCore?.tsSec === 'function' ? usageCore.tsSec(sum?.lastModifiedTime) : Number(sum?.lastModifiedTime?.seconds || 0)
-    );
+    const lastMod = typeof usageCore?.tsSec === 'function'
+      ? usageCore.tsSec(sum?.lastModifiedTime)
+      : Number(sum?.lastModifiedTime?.seconds || 0);
     const { domSig, domRunning } = getDomConvoSignal(cascadeId);
     const running = !!(
       sum?.notFullyIdle ||
@@ -2400,24 +2394,7 @@
     );
 
     // Discover child subagents belonging to this conversation
-    const childMetaList = [];
-    for (const [subId, rawEntry] of Object.entries(allSummaries)) {
-      if (subId === cascadeId) continue;
-      const s = rawEntry?.summary || rawEntry || {};
-      const meta = s.trajectoryMetadata || {};
-      if (meta.parentConversationId === cascadeId || meta.rootConversationId === cascadeId) {
-        childMetaList.push({
-          id: subId,
-          parentId: meta.parentConversationId || '',
-          rootId: meta.rootConversationId || '',
-          summary: s.summary || '',
-          summaryObj: s,
-          stepCount: Number(s.stepCount || 0),
-          status: Number(s.status || 1),
-          createdAt: meta.createdAt || s.createdTime,
-        });
-      }
-    }
+    const childMetaList = childSummariesFor(cascadeId, rawPrimary, rawFallback);
 
     let entry = activeTrajCache.get(cascadeId);
     if (entry) {
@@ -2426,12 +2403,12 @@
       activeTrajCache.set(cascadeId, entry);
     } else {
       entry = {
-        fetching: false,
         promise: null,
+        runningRevision: '',
         needsRefetch: false,
         lastStep: -1,
         lastMod: -1,
-        lastSubCount: -1,
+        lastChildren: '',
         lastRunning: false,
         lastDomSig: '',
         lastLiveSig: '',
@@ -2446,28 +2423,30 @@
       );
     }
     const now = Date.now();
+    const childRevision = childMetaList.map((child) => [child.id, child.stepCount, child.status].join(':')).join(' ');
+    const readRevision = JSON.stringify([stepCount, lastMod, childRevision, running, domSig, liveSig]);
     const changed =
       !entry.data ||
       entry.lastStep !== stepCount ||
       entry.lastMod !== lastMod ||
-      entry.lastSubCount !== childMetaList.length ||
+      entry.lastChildren !== childRevision ||
       entry.lastRunning !== running ||
       entry.lastDomSig !== domSig ||
       entry.lastLiveSig !== liveSig;
 
     if (entry.promise) {
-      if (force || changed) entry.needsRefetch = true;
+      if (entry.runningRevision !== readRevision) entry.needsRefetch = true;
       return entry.promise;
     }
 
     const recentlySubmitted = now - lastUserSubmitAt < 12000;
     const isHot = running || Boolean(entry.data?.isRunning) || recentlySubmitted;
     const ttlMs = isHot ? 1000 : document.hidden ? 15000 : 3500;
-    if (!force && !changed && entry.data && now - entry.lastAt < ttlMs) {
+    if (!force && !changed && entry.data && entry.lastAt > 0 && (liveProv || now - entry.lastAt < ttlMs)) {
       return entry.data;
     }
 
-    entry.fetching = true;
+    entry.runningRevision = readRevision;
     entry.promise = (async () => {
       try {
         const res = await resolveTrajectoryPayload(cascadeId, sum, h, {
@@ -2507,13 +2486,12 @@
           // immediately when a turn settles or at most every 15s while streaming.
           const prevRollupAt = entry.lastUsageRollupAt || 0;
           const justSettled = Boolean(entry.lastRunning && !running);
-          if (!running || justSettled || !usageRecords.has(cascadeId) || Date.now() - prevRollupAt >= 15000) {
+          if (!usageRecords.has(cascadeId) || justSettled || (changed && (!running || Date.now() - prevRollupAt >= 15000))) {
             try {
               const rec = usageCore.analyzeTrajectoryForUsage(res, sum, cascadeId);
               if (rec) {
-                usageRecords.set(cascadeId, rec);
+                if (!destroyed) recordLoadedUsage(cascadeId, rec);
                 entry.lastUsageRollupAt = Date.now();
-                if (isCloud || cloudOnlyCascadeIds.has(cascadeId)) saveUsageCache();
               }
             } catch {}
           }
@@ -2529,7 +2507,7 @@
               }
               try {
                 const subRes = await resolveTrajectoryPayload(cm.id, cm.summaryObj, h, {
-                  allowTempStream: true,
+                  allowTempStream: false,
                   timeoutMs: 2500,
                 });
                 if (!subRes) return cm;
@@ -2553,13 +2531,12 @@
         entry.data = analyzed;
         entry.lastStep = stepCount;
         entry.lastMod = lastMod;
-        entry.lastSubCount = childMetaList.length;
+        entry.lastChildren = childRevision;
         entry.lastRunning = running;
         entry.lastDomSig = domSig;
         entry.lastLiveSig = liveSig;
         entry.lastAt = Date.now();
       } catch {} finally {
-        entry.fetching = false;
         entry.promise = null;
         if (entry.needsRefetch && !destroyed) {
           entry.needsRefetch = false;
@@ -2572,15 +2549,192 @@
     return entry.promise;
   }
 
-  // ── Pixel Crab Mascot Player ───────────────────────────────────────────
+  // ── Pixel Crab Mascot Player (with 6 Awakened Animations, Gestures & Easter Eggs) ──
+  const PET_PROFILE_STORAGE_KEY = 'ag-cs-pet-profile-v1';
+
+  function loadLocalPetProfile() {
+    if (!petEggs) return { affinity: 0, snacksFed: 0, pokes: 0, pets: 0, unlocked: [] };
+    try {
+      const raw = localStorage.getItem(PET_PROFILE_STORAGE_KEY);
+      if (raw) return petEggs.normalizeProfile(JSON.parse(raw));
+    } catch {}
+    return petEggs.createDefaultProfile();
+  }
+
+  function saveLocalPetProfile(profile) {
+    try {
+      localStorage.setItem(PET_PROFILE_STORAGE_KEY, JSON.stringify(profile));
+    } catch {}
+  }
+
   let crabState = {
     root: null,
     sprite: null,
     strip: null,
+    accessoryEl: null,
+    bubbleEl: null,
+    particlesEl: null,
+    menuEl: null,
     stage: mascotCore.freshStage(Date.now()),
     wasRunning: false,
+    wasCompacted: false,
     anchor: null,
+    dockOffsetX: 0,
+    musicMode: false,
+    duckMode: false,
+    discoUntil: 0,
+    surfCooldownUntil: 0,
+    lastDraftChecked: '',
+    bubbleTimer: null,
+    discoTimer: null,
+    surfTimer: null,
+    onKeyDown: null,
+    onDocClick: null,
+    sessionStartMs: Date.now(),
+    profile: loadLocalPetProfile(),
+    petting: petEggs ? petEggs.createPettingTracker() : null,
+    grumpy: petEggs ? petEggs.createGrumpyTracker() : null,
+    konami: petEggs ? petEggs.createKonamiTracker() : null,
+    cooldowns: new Map(),
   };
+
+  function crabQuoteOpts() {
+    return { language: getLang(), personality: cfg.petPersonality || 'cozy' };
+  }
+
+  function closeCrabMenu() {
+    if (crabState.menuEl) crabState.menuEl.hidden = true;
+  }
+
+  function spawnCrabParticle(glyph, count = 1) {
+    if (!crabState.particlesEl || motionReduced()) return;
+    for (let i = 0; i < count; i++) {
+      const sp = document.createElement('span');
+      sp.className = 'ag-cs-crab-particle';
+      sp.textContent = glyph;
+      const dx = Math.round((Math.random() - 0.5) * 40);
+      sp.style.setProperty('--ag-cs-p-dx', `${dx}px`);
+      sp.style.animationDelay = `${i * 70}ms`;
+      crabState.particlesEl.appendChild(sp);
+      setTimeout(() => {
+        if (sp.parentElement) sp.parentElement.removeChild(sp);
+      }, 980 + i * 70);
+    }
+  }
+
+  function setCrabClass(el, cls, on) {
+    if (!el || !el.classList) return;
+    if (on) {
+      if (typeof el.classList.add === 'function') el.classList.add(cls);
+    } else if (typeof el.classList.remove === 'function') {
+      el.classList.remove(cls);
+    }
+  }
+
+  function showCrabBubble(text, { holdMs = 4500, action = '' } = {}) {
+    if (!crabState.bubbleEl || !text) return;
+    crabState.bubbleEl.textContent = text;
+    crabState.bubbleEl.setAttribute('data-action', action || '');
+    setCrabClass(crabState.bubbleEl, 'is-clickable', Boolean(action));
+    crabState.bubbleEl.hidden = false;
+    clearTimeout(crabState.bubbleTimer);
+    crabState.bubbleTimer = setTimeout(() => {
+      if (crabState.bubbleEl) crabState.bubbleEl.hidden = true;
+    }, holdMs);
+  }
+
+  function renderCrabAccessory() {
+    if (!crabState.root || !crabState.accessoryEl || !petEggs) return;
+    const active = petEggs.resolveActiveAccessory({
+      profile: crabState.profile,
+      pref: cfg.petAccessory || 'auto',
+      date: new Date(),
+      transientId: crabState.duckMode ? 'duck-buddy' : crabState.discoUntil > Date.now() ? 'contra-visor' : '',
+    });
+    setCrabClass(crabState.root, 'is-upside-down', Boolean(active?.upsideDown));
+    if (active && active.svg) {
+      crabState.accessoryEl.innerHTML = active.svg;
+      crabState.accessoryEl.hidden = false;
+    } else {
+      crabState.accessoryEl.innerHTML = '';
+      crabState.accessoryEl.hidden = true;
+    }
+  }
+
+  function unlockCrabMilestone(id) {
+    if (!petEggs) return;
+    const res = petEggs.unlockMilestone(crabState.profile, id, Date.now());
+    if (res.newlyUnlocked) {
+      crabState.profile = res.profile;
+      saveLocalPetProfile(crabState.profile);
+      renderCrabAccessory();
+      const lbl = res.accessory?.label?.[getLang()] || res.accessory?.label?.['zh-CN'] || id;
+      showCrabBubble(`✨ ${res.accessory?.emoji || ''} ${lbl}`, { holdMs: 5200 });
+      spawnCrabParticle('✨', 3);
+    }
+  }
+
+  function triggerCrabDisco() {
+    if (!crabState.root || !petEggs) return;
+    const now = Date.now();
+    crabState.discoUntil = now + 8000;
+    crabState.root.classList.add('is-disco');
+    mascotCore.wakeFromSleep(crabState.stage, now);
+    mascotCore.takeMoment(crabState.stage, 'music', now);
+    unlockCrabMilestone('contra-visor');
+    showCrabBubble(petEggs.getQuote('konami', crabQuoteOpts()), { holdMs: 6000 });
+    spawnCrabParticle('🌈', 3);
+    renderCrabAccessory();
+    stepCrab();
+    clearTimeout(crabState.discoTimer);
+    crabState.discoTimer = setTimeout(() => {
+      if (crabState.root) crabState.root.classList.remove('is-disco');
+      renderCrabAccessory();
+      stepCrab();
+    }, 8100);
+  }
+
+  function notifyCrabRippleSurf() {
+    if (destroyed || cfg.mascot !== 'crab' || cfg.petMode === 'focus' || !crabState.root || motionReduced()) return;
+    const now = Date.now();
+    if (now < crabState.surfCooldownUntil) return;
+    crabState.surfCooldownUntil = now + 3500;
+    crabState.root.classList.add('is-surf');
+    clearTimeout(crabState.surfTimer);
+    crabState.surfTimer = setTimeout(() => {
+      if (crabState.root) crabState.root.classList.remove('is-surf');
+    }, 650);
+    if (cfg.petMode === 'playground' && petEggs) {
+      spawnCrabParticle('🌊', 2);
+      showCrabBubble(petEggs.getQuote('surfWave', crabQuoteOpts()), { holdMs: 3200 });
+    }
+  }
+
+  function checkCrabDraftEgg(rawText) {
+    if (!petEggs || cfg.mascot !== 'crab' || !crabState.root || rawText === crabState.lastDraftChecked) return;
+    crabState.lastDraftChecked = rawText;
+    const now = Date.now();
+    if (mascotCore.wakeFromSleep(crabState.stage, now)) {
+      stepCrab();
+    }
+    const egg = petEggs.evaluateDraftEasterEgg(rawText, {
+      petMode: cfg.petMode || 'companion',
+      ...crabQuoteOpts(),
+      date: new Date(now),
+      nowMs: now,
+      cooldownMap: crabState.cooldowns,
+    });
+    if (!egg) return;
+    if (egg.accessoryId) {
+      crabState.duckMode = egg.accessoryId === 'duck-buddy';
+      unlockCrabMilestone(egg.accessoryId);
+      renderCrabAccessory();
+    }
+    crabState.stage.reaction = { key: egg.animation || 'happy', mode: 'once', fresh: true };
+    showCrabBubble(egg.bubble, { holdMs: 5200 });
+    spawnCrabParticle(egg.particle || '✨', egg.confetti ? 4 : 2);
+    stepCrab();
+  }
 
   function playCrabAnimation(strip, key, mode) {
     if (crabState.stage.animation) {
@@ -2595,7 +2749,10 @@
     }
     strip.style.transform = '';
     const keyframes = [];
-    const duration = sheet.frames * crabAssets.CRAB_FRAME_MS;
+    const rate = typeof mascotCore.playbackRateForStage === 'function'
+      ? mascotCore.playbackRateForStage(crabState.stage, Date.now())
+      : 1;
+    const duration = Math.max(120, Math.round((sheet.frames * crabAssets.CRAB_FRAME_MS) / rate));
     for (let f = 0; f < sheet.frames; f++) {
       keyframes.push({
         offset: f / sheet.frames,
@@ -2662,9 +2819,13 @@
       crabState.stage.current.done = true;
       mascotCore.finishStage(crabState.stage, crabState.stage.current.key, now, Math.random);
     }
+    const extras =
+      cfg.petMode === 'playground' && Array.isArray(mascotCore.CRAB_EXTRAS_PLAYGROUND)
+        ? mascotCore.CRAB_EXTRAS_PLAYGROUND
+        : mascotCore.CRAB_EXTRAS;
     const next = mascotCore.decideStage(crabState.stage, now, crabState.stage.level, {
-      extras: mascotCore.CRAB_EXTRAS,
-      extrasAllowed: !motionReduced() && !document.hidden,
+      extras,
+      extrasAllowed: !motionReduced() && !document.hidden && cfg.petMode !== 'focus',
       random: Math.random,
     });
     const switching =
@@ -2696,6 +2857,11 @@
     root.className = 'ag-cs-crab';
     root.setAttribute('aria-hidden', 'true');
     root.setAttribute('data-ag-no-i18n', '');
+    const accessoryEl = document.createElement('span');
+    accessoryEl.className = 'ag-cs-crab-accessory';
+    accessoryEl.hidden = true;
+    root.appendChild(accessoryEl);
+
     const sprite = document.createElement('span');
     sprite.className = 'ag-cs-crab-sprite';
     const strip = document.createElement('span');
@@ -2703,30 +2869,141 @@
     sprite.appendChild(strip);
     root.appendChild(sprite);
 
+    const particlesEl = document.createElement('span');
+    particlesEl.className = 'ag-cs-crab-particles';
+    root.appendChild(particlesEl);
+
+    const bubbleEl = document.createElement('button');
+    bubbleEl.type = 'button';
+    bubbleEl.className = 'ag-cs-crab-bubble';
+    bubbleEl.hidden = true;
+    bubbleEl.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const act = bubbleEl.getAttribute('data-action');
+      if (act === 'prefill-compact' && typeof fillCompactCommand === 'function') {
+        fillCompactCommand(crabState.anchor || document);
+      }
+      bubbleEl.hidden = true;
+    });
+    root.appendChild(bubbleEl);
+
+    const menuEl = document.createElement('div');
+    menuEl.className = 'ag-cs-crab-menu';
+    menuEl.hidden = true;
+    menuEl.innerHTML =
+      '<button type="button" data-act="espresso" title="冰美式 1.25x">☕</button>' +
+      '<button type="button" data-act="cookie" title="缓存饼干">🍪</button>' +
+      '<button type="button" data-act="fish" title="小鱼干">🐟</button>' +
+      '<button type="button" data-act="duck" title="小黄鸭模式">🦆</button>' +
+      '<button type="button" data-act="music" title="Lo-Fi 听歌">🎵</button>' +
+      '<button type="button" data-act="reset-pos" title="回到右侧原位">↺</button>';
+    menuEl.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const btn = ev.target.closest('button');
+      if (!btn || !petEggs) return;
+      const act = btn.getAttribute('data-act');
+      const now = Date.now();
+      closeCrabMenu();
+      if (act === 'espresso' || act === 'cookie' || act === 'fish') {
+        const res = petEggs.feedSnack(crabState.profile, act, crabQuoteOpts(), now);
+        if (!res) return;
+        crabState.profile = res.profile;
+        saveLocalPetProfile(crabState.profile);
+        if (res.wakes) mascotCore.wakeFromSleep(crabState.stage, now);
+        if (res.forgives && crabState.grumpy) crabState.grumpy.forgive(now);
+        if (res.boostUntil > now) crabState.stage.boostUntil = res.boostUntil;
+        crabState.stage.reaction = { key: res.animation, mode: 'once', fresh: true };
+        spawnCrabParticle(res.particle, res.confetti ? 4 : 2);
+        showCrabBubble(res.bubble, { action: res.suggestCompact ? 'prefill-compact' : '' });
+        stepCrab();
+      } else if (act === 'duck') {
+        crabState.duckMode = !crabState.duckMode;
+        if (crabState.duckMode) {
+          unlockCrabMilestone('duck-buddy');
+          showCrabBubble(petEggs.getQuote('rubberDuck', crabQuoteOpts()));
+          spawnCrabParticle('🦆', 1);
+        }
+        renderCrabAccessory();
+        stepCrab();
+      } else if (act === 'music') {
+        crabState.musicMode = !crabState.musicMode;
+        if (crabState.musicMode) mascotCore.wakeFromSleep(crabState.stage, now);
+        stepCrab();
+      } else if (act === 'reset-pos') {
+        crabState.dockOffsetX = 0;
+        root.style.setProperty('--ag-cs-crab-dx', '0px');
+      }
+    });
+    root.appendChild(menuEl);
+
     const hit = document.createElement('span');
     hit.className = 'ag-cs-crab-hit';
+    hit.addEventListener('contextmenu', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      menuEl.hidden = !menuEl.hidden;
+    });
     hit.addEventListener('pointerdown', (ev) => {
       if (ev.button !== 0) return;
-      crabState.stage.quietSince = Date.now();
-      crabState.stage.press = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, lifted: false };
+      closeCrabMenu();
+      const now = Date.now();
+      if (mascotCore.wakeFromSleep(crabState.stage, now) && petEggs && cfg.petMode !== 'focus') {
+        showCrabBubble(petEggs.getQuote('waking', crabQuoteOpts()), { holdMs: 3200 });
+      }
+      crabState.stage.press = {
+        id: ev.pointerId,
+        x: ev.clientX,
+        y: ev.clientY,
+        lastX: ev.clientX,
+        startDockX: crabState.dockOffsetX,
+        lifted: false,
+      };
       try {
         hit.setPointerCapture(ev.pointerId);
       } catch {}
     });
     hit.addEventListener('pointermove', (ev) => {
+      const now = Date.now();
       const p = crabState.stage.press;
-      if (!p || p.lifted || ev.pointerId !== p.id) return;
-      if (Math.hypot(ev.clientX - p.x, ev.clientY - p.y) < 4) return;
-      p.lifted = true;
-      crabState.stage.clicks = [];
-      crabState.stage.reaction = { key: 'drag', mode: 'loop', fresh: true };
-      stepCrab();
+      if (p && ev.pointerId === p.id) {
+        const vx = ev.clientX - p.lastX;
+        p.lastX = ev.clientX;
+        if (!p.lifted) {
+          if (Math.hypot(ev.clientX - p.x, ev.clientY - p.y) < 4) return;
+          p.lifted = true;
+          crabState.stage.clicks = [];
+          crabState.stage.reaction = { key: 'drag', mode: 'loop', fresh: true };
+          stepCrab();
+        }
+        if (petEggs) {
+          root.style.setProperty('--ag-cs-crab-tilt', `${petEggs.computeDragTilt(vx)}deg`);
+        }
+        const nextDx = Math.max(-220, Math.min(20, Math.round(p.startDockX + (ev.clientX - p.x))));
+        crabState.dockOffsetX = nextDx;
+        root.style.setProperty('--ag-cs-crab-dx', `${nextDx}px`);
+        return;
+      }
+      // Hover-rub petting without holding button
+      if (ev.buttons === 0 && crabState.petting && petEggs && crabState.petting.move(ev.clientX, now)) {
+        const woke = mascotCore.wakeFromSleep(crabState.stage, now);
+        const forgave = crabState.grumpy ? crabState.grumpy.forgive(now) : false;
+        crabState.profile.pets = (crabState.profile.pets || 0) + 1;
+        crabState.profile.affinity = (crabState.profile.affinity || 0) + 1;
+        saveLocalPetProfile(crabState.profile);
+        crabState.stage.reaction = { key: 'happy', mode: 'once', fresh: true };
+        spawnCrabParticle('♥', 3);
+        if (cfg.petMode !== 'focus') {
+          showCrabBubble(petEggs.getQuote(forgave ? 'forgiven' : woke ? 'waking' : 'petting', crabQuoteOpts()));
+        }
+        stepCrab();
+      }
     });
     const endPress = (ev, allowPoke) => {
       const p = crabState.stage.press;
       if (!p || ev.pointerId !== p.id) return;
       const lifted = p.lifted;
       crabState.stage.press = null;
+      root.style.setProperty('--ag-cs-crab-tilt', '0deg');
       if (lifted) {
         crabState.stage.reaction = null;
         stepCrab();
@@ -2734,13 +3011,24 @@
       }
       if (!allowPoke) return;
       const now = Date.now();
+      crabState.profile.pokes = (crabState.profile.pokes || 0) + 1;
+      if (crabState.grumpy && petEggs && crabState.grumpy.poke(now)) {
+        crabState.stage.reaction = { key: 'error', mode: 'once', fresh: true };
+        spawnCrabParticle('💢', 2);
+        if (cfg.petMode !== 'focus') showCrabBubble(petEggs.getQuote('grumpy', crabQuoteOpts()));
+        stepCrab();
+        return;
+      }
       if (crabState.stage.clicks.length > 0 && now - crabState.stage.clicks[crabState.stage.clicks.length - 1] > 450) {
         crabState.stage.clicks = [];
       }
       crabState.stage.clicks.push(now);
       if (crabState.stage.clicks.length >= 4) {
         crabState.stage.clicks = [];
+        crabState.profile.affinity = (crabState.profile.affinity || 0) + 1;
+        saveLocalPetProfile(crabState.profile);
         crabState.stage.reaction = { key: 'tickle', mode: 'once', fresh: true };
+        spawnCrabParticle('✨', 2);
         stepCrab();
         return;
       }
@@ -2753,17 +3041,48 @@
     hit.addEventListener('pointercancel', (ev) => endPress(ev, false));
     hit.addEventListener('click', (ev) => ev.stopPropagation());
     root.appendChild(hit);
-    return { root, sprite, strip };
+
+    if (!crabState.onKeyDown && crabState.konami && typeof document.addEventListener === 'function') {
+      crabState.onKeyDown = (ev) => {
+        if (destroyed || cfg.mascot !== 'crab') return;
+        const t = ev.target;
+        const isEditable = Boolean(t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(String(t.tagName || '').toUpperCase())));
+        if (isEditable) return;
+        if (crabState.konami.push(ev.key)) triggerCrabDisco();
+      };
+      document.addEventListener('keydown', crabState.onKeyDown);
+    }
+    if (!crabState.onDocClick && typeof document.addEventListener === 'function') {
+      crabState.onDocClick = () => closeCrabMenu();
+      document.addEventListener('click', crabState.onDocClick);
+    }
+
+    return { root, sprite, strip, accessoryEl, bubbleEl, particlesEl, menuEl };
   }
 
   function unmountCrab() {
     if (crabState.stage.timer) clearTimeout(crabState.stage.timer);
     if (crabState.stage.animation) crabState.stage.animation.cancel();
+    clearTimeout(crabState.bubbleTimer);
+    clearTimeout(crabState.discoTimer);
+    clearTimeout(crabState.surfTimer);
+    if (crabState.onKeyDown) {
+      if (typeof document.removeEventListener === 'function') document.removeEventListener('keydown', crabState.onKeyDown);
+      crabState.onKeyDown = null;
+    }
+    if (crabState.onDocClick) {
+      if (typeof document.removeEventListener === 'function') document.removeEventListener('click', crabState.onDocClick);
+      crabState.onDocClick = null;
+    }
     if (crabState.root && crabState.root.parentElement) crabState.root.parentElement.removeChild(crabState.root);
     if (crabState.anchor) crabState.anchor.removeAttribute('data-ag-cs-crab-anchor');
     crabState.root = null;
     crabState.sprite = null;
     crabState.strip = null;
+    crabState.accessoryEl = null;
+    crabState.bubbleEl = null;
+    crabState.particlesEl = null;
+    crabState.menuEl = null;
     crabState.anchor = null;
     crabState.stage = mascotCore.freshStage(Date.now());
   }
@@ -2779,6 +3098,10 @@
       crabState.root = built.root;
       crabState.sprite = built.sprite;
       crabState.strip = built.strip;
+      crabState.accessoryEl = built.accessoryEl;
+      crabState.bubbleEl = built.bubbleEl;
+      crabState.particlesEl = built.particlesEl;
+      crabState.menuEl = built.menuEl;
       needsStep = true;
     }
     if (crabState.root.parentElement !== activeCard) {
@@ -2788,18 +3111,77 @@
       crabState.anchor = activeCard;
       needsStep = true;
     }
+    renderCrabAccessory();
+
     const now = Date.now();
     const isRunning = Boolean(activeInfo?.isRunning);
+    const isCompacted = Boolean(activeInfo?.hasCompactedContext || activeInfo?.appliedCompactionEstimate);
+    if (isCompacted && !crabState.wasCompacted) {
+      mascotCore.takeMoment(crabState.stage, 'compacting', now);
+      unlockCrabMilestone('tidy-headband');
+      needsStep = true;
+    }
+    crabState.wasCompacted = isCompacted;
+
     if (crabState.wasRunning && !isRunning) {
       mascotCore.takeMoment(crabState.stage, activeInfo?.hasError ? 'error' : 'attention', now);
+      if (new Date(now).getHours() < 5 && !activeInfo?.hasError) unlockCrabMilestone('night-moon');
       needsStep = true;
     }
     crabState.wasRunning = isRunning;
-    const nextLevel = mascotCore.levelFromActiveInfo(activeInfo);
+
+    const activeSubs = Number(activeInfo?.subagentCount || 0);
+    if (activeSubs >= 2) unlockCrabMilestone('conductor-bowtie');
+
+    const needsApproval = Boolean(
+      document.querySelector('[data-testid="interaction-takeover-card"], [data-testid="side-question-panel"]')
+    );
+    const hasTools = Boolean(isRunning && !activeInfo?.isThinking && Array.isArray(activeInfo?.toolBreakdown) && activeInfo.toolBreakdown.length > 0);
+    const isNightLofi = new Date(now).getHours() < 5 && cfg.petMode !== 'focus';
+
+    const enrichedInfo = activeInfo
+      ? {
+          ...activeInfo,
+          needsApproval,
+          isConducting: isRunning && activeSubs > 0,
+          activeSubagents: isRunning ? activeSubs : 0,
+          isBuilding: hasTools,
+          isThinking: Boolean(activeInfo.isThinking || crabState.duckMode),
+          isMusicMode: crabState.musicMode || crabState.discoUntil > now,
+          isNightLofi,
+        }
+      : {
+          needsApproval,
+          isThinking: crabState.duckMode,
+          isMusicMode: crabState.musicMode || crabState.discoUntil > now,
+          isNightLofi,
+        };
+
+    const nextLevel = mascotCore.levelFromActiveInfo(enrichedInfo);
     if (!crabState.stage.level || crabState.stage.level.state !== nextLevel.state) {
       crabState.stage.level = nextLevel;
       needsStep = true;
     }
+
+    if (petEggs && activeInfo) {
+      const amb = petEggs.evaluateAmbientEgg(
+        { contextPct: Number(activeInfo.contextPct || 0) },
+        {
+          petMode: cfg.petMode || 'companion',
+          ...crabQuoteOpts(),
+          date: new Date(now),
+          nowMs: now,
+          sessionStartMs: crabState.sessionStartMs,
+          cooldownMap: crabState.cooldowns,
+        }
+      );
+      if (amb) {
+        if (amb.unlockId) unlockCrabMilestone(amb.unlockId);
+        showCrabBubble(amb.bubble, { holdMs: 5500, action: amb.action || '' });
+        spawnCrabParticle(amb.particle || '✨', 2);
+      }
+    }
+
     if (needsStep || !crabState.stage.current) stepCrab();
   }
 
@@ -3400,7 +3782,8 @@
 
     // 3. Rim Progress Border (data-ag-cs-rim on composerShell + proportional .ag-cs-hud-rim-progress)
     let rimBar = card.querySelector('.ag-cs-hud-rim-progress');
-    if (cfg.hudRimProgress === true) {
+    const quotaRimUnavailable = cfg.hudRimSource === 'quota' && ring.quotaRemainingPct === null;
+    if (cfg.hudRimProgress === true && !quotaRimUnavailable) {
       const rimSrc = cfg.hudRimSource || 'auto';
       const useQuotaRim =
         ring.quotaRemainingPct !== null &&
@@ -4927,7 +5310,8 @@
 
       if (inConvo && cascadeId) {
         fetchActiveConvo(cascadeId, false, card).then((fresh) => {
-          if (!destroyed && fresh && card.isConnected) {
+          if (!destroyed && fresh && fresh !== card._agCsLastData && card.isConnected && footer.isConnected &&
+            sameCascadeId(resolveCascadeId(inputBox), cascadeId)) {
             updateFooterWidgets(card, footer, fresh);
             syncSurroundHud(card, footer, fresh);
             if (card === primaryCard) {
@@ -4947,25 +5331,6 @@
             }
           }
         });
-      }
-      const needQuotaPoll =
-        cfg.ringMode === 'quota' ||
-        cfg.ringMode === 'both' ||
-        (cfg.hudRimProgress === true && cfg.hudRimSource === 'quota') ||
-        cfg.hudBottomBar === true ||
-        Boolean(openPopover && openPopover.isConnected && activeHudTab === 'quotas');
-      if (needQuotaPoll) {
-        const needQuotaRefresh = !cachedQuotaData || Date.now() - lastQuotaFetchAt >= 25000;
-        const qProm = fetchQuotaData(false);
-        if (needQuotaRefresh && qProm && typeof qProm.then === 'function') {
-          qProm.then((q) => {
-            if (!destroyed && q && card.isConnected) {
-              const latest = resolveCardConvoData(card, baseData);
-              updateFooterWidgets(card, footer, latest);
-              syncSurroundHud(card, footer, latest);
-            }
-          });
-        }
       }
       updateFooterWidgets(card, footer, baseData);
       syncSurroundHud(card, footer, baseData);
@@ -5103,7 +5468,7 @@
       const qTitle =
         qPct !== null
           ? `${ui.optRingQuota || 'Quota Rem %'}${qCycleTag ? ` (${qCycleTag})` : ''}: ${qPct.toFixed(1)}% · ${ringTitle}`
-          : ringTitle;
+          : ui.quotaUnavailable || 'No quota data is available from Antigravity.';
       syncRingBtn('ag-cs-quota-ring', {
         pctVal: qVal,
         labelText: qLabel,
@@ -5128,13 +5493,14 @@
     } else {
       const staleQuota = footer.querySelector('.ag-cs-quota-ring');
       if (staleQuota) staleQuota.remove();
+      const noQuota = cfg.ringMode === 'quota' && ring.quotaRemainingPct === null;
       syncRingBtn('ag-cs-context-ring', {
-        pctVal: ring.pct,
-        labelText: `${ring.pctRound}%`,
-        colorVal: ring.color,
-        modeAttr: ring.mode,
-        lowCtxAttr: lowCtxRingAttr,
-        titleText: ringTitle,
+        pctVal: noQuota ? 0 : ring.pct,
+        labelText: noQuota ? '--' : `${ring.pctRound}%`,
+        colorVal: noQuota ? 'var(--muted-foreground)' : ring.color,
+        modeAttr: noQuota ? 'quota' : ring.mode,
+        lowCtxAttr: noQuota ? '' : lowCtxRingAttr,
+        titleText: noQuota ? ui.quotaUnavailable || 'No quota data is available from Antigravity.' : ringTitle,
         targetTab: cfg.ringMode === 'quota' ? 'quotas' : 'breakdown',
       });
     }
@@ -5644,6 +6010,43 @@
           [false, ui.offLabel || 'Off'],
         ],
       },
+      petMode: {
+        key: 'petMode',
+        title: ui.setPetModeTitle || 'Clawd Interaction Mode',
+        desc: ui.setPetModeDesc || 'Control how active Clawd easter eggs and ambient bubbles are.',
+        opts: [
+          ['focus', ui.optPetFocus || 'Focus'],
+          ['companion', ui.optPetCompanion || 'Companion'],
+          ['playground', ui.optPetPlayground || 'Playground'],
+        ],
+      },
+      petPersonality: {
+        key: 'petPersonality',
+        title: ui.setPetPersonalityTitle || 'Clawd Personality',
+        desc: ui.setPetPersonalityDesc || 'Choose Clawd bubble voice across 5 languages.',
+        opts: [
+          ['cozy', ui.optPetCozy || 'Cozy'],
+          ['tsundere', ui.optPetTsundere || 'Tsundere'],
+          ['zen', ui.optPetZen || 'Zen'],
+        ],
+      },
+      petAccessory: {
+        key: 'petAccessory',
+        title: ui.setPetAccessoryTitle || 'Clawd SVG Wardrobe',
+        desc: ui.setPetAccessoryDesc || 'Auto-equip seasonal/unlocked SVG accessories or choose one manually.',
+        opts: [
+          ['auto', ui.optPetAccAuto || 'Auto'],
+          ['none', ui.offLabel || 'Off'],
+          ['scholar-hat', '🎓'],
+          ['conductor-bowtie', '🎻'],
+          ['breaker-shield', '🛡️'],
+          ['tidy-headband', '🧹'],
+          ['night-moon', '🌙'],
+          ['green-crown', '👑'],
+          ['contra-visor', '🕶️'],
+          ['duck-buddy', '🦆'],
+        ],
+      },
     };
 
     const groups = [
@@ -5655,7 +6058,7 @@
       {
         id: 'interaction',
         title: ui.grpInteraction || 'Slider, Caret & Mascot',
-        keys: ['effortSliderStyle', 'effortAccent', 'performanceBackdrop', 'smoothCaret', 'mascot', 'homeRipple', 'rewindPanel', 'undoConfirmMode'],
+        keys: ['effortSliderStyle', 'effortAccent', 'performanceBackdrop', 'smoothCaret', 'mascot', 'petMode', 'petPersonality', 'petAccessory', 'homeRipple', 'rewindPanel', 'undoConfirmMode'],
       },
       {
         id: 'telemetry',
@@ -5924,7 +6327,7 @@
         updApplyBtn.disabled = updateActionBusy;
         updApplyBtn.textContent = updateActionBusy
           ? curUi.updApplying || 'Upgrading…'
-          : curUi.updApplyBtn || '✦ Upgrade & Hot Reload';
+          : curUi.updApplyBtn || '✦ Open Update in Control Room';
         updCopyBtn.textContent = curUi.updCopyCmdBtn || 'Copy Command';
         updRelBtn.textContent = curUi.updReleaseBtn || 'Release';
       } else if (st && st.ok === false && st.error) {
@@ -5948,35 +6351,8 @@
       syncSettingsUpdateUi(res);
     });
 
-    updApplyBtn.addEventListener('click', async () => {
-      if (updateActionBusy) return;
-      updateActionBusy = true;
-      syncSettingsUpdateUi();
-      const res = await dispatchUpdateAction(
-        'apply',
-        {
-          targetVersion: updateStateCache?.latestVersion || '',
-          downloadUrl: updateStateCache?.downloadUrl || '',
-        },
-        60000
-      );
-      updateActionBusy = false;
-      if (res?.ok && !res.alreadyLatest) {
-        const curUi = uiText(getLang());
-        updNoticeText.textContent = `${curUi.updDoneReloading || 'Upgraded, hot reloading…'} (v${res.updatedVersion || updateStateCache?.latestVersion || ''})`;
-        updApplyBtn.hidden = true;
-        updateStateCache = {
-          ...(updateStateCache || {}),
-          ok: true,
-          currentVersion: res.updatedVersion || updateStateCache?.latestVersion,
-          latestVersion: res.updatedVersion || updateStateCache?.latestVersion,
-          hasUpdate: false,
-        };
-        verPill.textContent = `v${updateStateCache.currentVersion || VERSION}`;
-        syncSettingsUpdateUi();
-        return;
-      }
-      syncSettingsUpdateUi(res);
+    updApplyBtn.addEventListener('click', () => {
+      navigateToControlRoom({ section: 'update-banner' });
     });
 
     updCopyBtn.addEventListener('click', async () => {
@@ -5989,7 +6365,7 @@
     });
 
     updRelBtn.addEventListener('click', () => {
-      void dispatchUpdateAction('openUrl', { url: updateStateCache?.releaseUrl || '' }, 10000);
+      window.open('https://github.com/0DNANCY/agy-claude-style/releases', '_blank', 'noopener,noreferrer');
     });
 
     syncSettingsUpdateUi();
@@ -6569,9 +6945,15 @@
   }
 
   function onStoreChanged() {
-    const inHero = Boolean(document.querySelector('.agy-home'));
-    if (inHero && cfg.homeLayout === 'studio') {
-      refreshUsageRollup(false);
+    hostQuotaSnapshot = null;
+    indexedChildren = null;
+    const quotaPopoverOpen = openPopover?.isConnected && activeHudTab === 'quotas';
+    if (quotaPopoverOpen || quotaSnapshotWaiters.size) {
+      const snapshot = readHostQuotaSnapshot();
+      if (quotaPopoverOpen && openPopover._agCsQuotaRevision !== snapshot.revision) {
+        renderContextPopoverContent(openPopover, openPopover._agCsRenderedData, openPopoverCascadeId);
+        if (openPopoverAnchor) positionPopoverAboveAnchor(openPopover, openPopoverAnchor);
+      }
     }
     scheduleSync();
   }
@@ -6863,6 +7245,12 @@
     if (coreTornDown) return;
     coreTornDown = true;
     destroyed = true;
+    if (usageSaveTimer !== null) {
+      clearTimeout(usageSaveTimer);
+      usageSaveTimer = null;
+      saveUsageCache();
+    }
+    for (const finish of quotaSnapshotWaiters) finish(null);
     cancelScheduledSync();
     if (imeSafetyTimer) {
       clearTimeout(imeSafetyTimer);
@@ -6959,9 +7347,6 @@
     pollTimer = setInterval(() => {
       if (destroyed || document.hidden) return;
       applyRootAttrs();
-      if (document.querySelector('.agy-home') && cfg.homeLayout === 'studio') {
-        refreshUsageRollup(false);
-      }
       if (document.querySelector('[data-testid="conversation-view"], [data-testid="agent-input-box"]')) {
         scheduleSync();
       }
@@ -6970,14 +7355,12 @@
     ensureHooks(true);
     applyRootAttrs();
     runSync();
-    if (document.querySelector('.agy-home') && cfg.homeLayout === 'studio') {
-      refreshUsageRollup(false);
-    }
   }
 
   window.__agClaudeStyle = {
     version: VERSION,
     codeHash: CODE_HASH,
+    waitForQuotaSnapshot: waitForHostQuotaSnapshot,
     refreshConfig(next) {
       if (next && typeof next === 'object') {
         runtimeInitConfig = { ...runtimeInitConfig, ...next };

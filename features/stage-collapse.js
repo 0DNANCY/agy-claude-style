@@ -627,15 +627,15 @@
           const curSend = svc.sendUserCascadeMessage;
           origSend = typeof curSend.__agCsStageOrig === 'function' ? curSend.__agCsStageOrig : curSend;
           wrappedSend = async function agCsStageWrappedSend(payload, ...args) {
+            let outgoing = payload;
             if (!ctx.isDestroyed?.() && isPromptInjectionEnabled() && payload && typeof payload === 'object') {
               const hasNativeProto = Boolean(nativeBindings?.schemas?.CascadeConfigSchema && nativeBindings?.createProto && nativeBindings?.cloneProto);
               if (hasNativeProto || payload.cascadeConfig?.plannerConfig) {
                 try {
-                  const nextPayload = {
+                  outgoing = {
                     ...payload,
                     cascadeConfig: applyStageUpdateConfig(payload.cascadeConfig, true, nativeBindings),
                   };
-                  return await origSend.call(this, nextPayload, ...args);
                 } catch (err) {
                   const msg = String(err && err.message ? err.message : err);
                   if (!/Cannot use field|protobuf|\$typeName/i.test(msg)) {
@@ -644,7 +644,7 @@
                 }
               }
             }
-            return origSend.call(this, payload, ...args);
+            return origSend.call(this, outgoing, ...args);
           };
           wrappedSend.__agCsStageOrig = origSend;
         }

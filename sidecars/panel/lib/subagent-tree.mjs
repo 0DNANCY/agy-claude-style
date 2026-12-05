@@ -1,49 +1,5 @@
-// Subagent & Swarm tree fetcher for AGY Claude Style Aux Pane Dashboard.
-// Queries Antigravity Language Server ListConversations + GetAllCascadeTrajectories
-// over loopback HTTP (bypassing proxy/bad-ports) to build parent -> child subagent trees.
-import { callLsRpcWithRecovery } from './ls-discovery.mjs';
-
-function callRpc(service, method, payload = {}, { env = process.env, fetchFn = null, timeoutMs = 2500, allowRediscover = true } = {}) {
-  const addr = String(env?.ANTIGRAVITY_LS_ADDRESS || '').trim();
-  const token = String(env?.ANTIGRAVITY_CSRF_TOKEN || '').trim();
-  if (addr === 'test.invalid') {
-    return Promise.resolve({ ok: false, reason: 'no_ls_address' });
-  }
-  const rpcPath = `/${service}/${method}`;
-  const headers = {
-    'Content-Type': 'application/json',
-    'Connect-Protocol-Version': '1',
-    ...(token ? { 'x-antigravity-csrf-token': token, 'x-codeium-csrf-token': token } : {}),
-  };
-  if (typeof fetchFn === 'function') {
-    if (!addr) return Promise.resolve({ ok: false, reason: 'no_ls_address' });
-    const url = `http://${addr}${rpcPath}`;
-    const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
-    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
-    return fetchFn(url, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(payload || {}),
-      signal: ctrl?.signal,
-    })
-      .then(async (res) => {
-        if (!res.ok) return { ok: false, reason: `http_${res.status}` };
-        const data = await res.json();
-        return { ok: true, data };
-      })
-      .catch((err) => ({ ok: false, reason: err?.message || 'rpc_error' }))
-      .finally(() => {
-        if (timer) clearTimeout(timer);
-      });
-  }
-
-  return callLsRpcWithRecovery(service, method, payload, {
-    lsAddress: addr,
-    csrfToken: token,
-    timeoutMs,
-    allowRediscover: allowRediscover && env === process.env,
-  });
-}
+// Dashboard subagent tree derived from the local read-only conversation index.
+import { readLocalConversationActivity } from './telemetry-db.mjs';
 
 export function normalizeChildSubagent(conv, trajSummary) {
   const meta = trajSummary?.trajectoryMetadata || {};
@@ -103,118 +59,68 @@ export function normalizeChildSubagent(conv, trajSummary) {
 }
 
 const SUBAGENT_CACHE_TTL_MS = 4000;
-let subagentCache = { data: null, expiresAt: 0 };
-let subagentInFlight = null;
+let subagentCache = null;
 
-async function fetchSubagentTreeUncached({ env = process.env, fetchFn = null } = {}) {
-  const listRes = await callRpc(
-    'product.v1.ConversationService',
-    'ListConversations',
-    { pageSize: 30, includeArchived: false },
-    { env, fetchFn }
-  );
-  if (!listRes.ok) {
-    return {
-      ok: true,
-      available: false,
-      reason: listRes.reason || 'unavailable',
-      running: [],
-      recent: [],
-      checkedAt: new Date().toISOString(),
-    };
-  }
-
-  const convos = Array.isArray(listRes.data?.conversations) ? listRes.data.conversations : [];
-  const normalizeConvo = (c) => ({
-    id: String(c?.id || ''),
-    title: String(c?.annotations?.title || c?.state?.summary || 'Untitled Conversation').trim(),
-    runState: String(c?.state?.runState || 'RUN_STATE_IDLE'),
-    updateTime: c?.state?.updateTime || c?.metadata?.createTime || null,
-    subagentCount: 0,
-    activeSubagentCount: 0,
-    subagents: [],
-    stepCount: 0,
-  });
-
-  const normalized = convos.map(normalizeConvo);
-  const running = normalized.filter(
-    (c) => c.runState === 'RUN_STATE_RUNNING' || c.runState === 'RUN_STATE_CANCELLING'
-  );
-  const recent = normalized
-    .filter((c) => c.runState !== 'RUN_STATE_RUNNING' && c.runState !== 'RUN_STATE_CANCELLING')
-    .slice(0, 3);
-
-  const targets = running.length > 0 ? running.slice(0, 5) : recent.slice(0, 2);
-  if (targets.length > 0) {
-    let summaries = {};
-    const sumRes = await callRpc(
-      'exa.language_server_pb.LanguageServerService',
-      'GetAllCascadeTrajectories',
-      {},
-      { env, fetchFn }
-    );
-    if (sumRes.ok && sumRes.data?.trajectorySummaries && typeof sumRes.data.trajectorySummaries === 'object') {
-      summaries = sumRes.data.trajectorySummaries;
-    }
-
-    for (const item of recent) {
-      const sc = Number(summaries?.[item.id]?.stepCount || 0);
-      if (sc > 0) item.stepCount = sc;
-    }
-
-    await Promise.all(
-      targets.map(async (item) => {
-        item.stepCount = Number(summaries?.[item.id]?.stepCount || 0);
-        const subRes = await callRpc(
-          'product.v1.ConversationService',
-          'ListConversations',
-          { pageSize: 30, parentConversationId: item.id, includeArchived: false },
-          { env, fetchFn }
-        );
-        if (subRes.ok && Array.isArray(subRes.data?.conversations)) {
-          const mapped = subRes.data.conversations
-            .map((s) => normalizeChildSubagent(s, summaries?.[s?.id]))
-            .sort((a, b) => (Date.parse(a.createdAt || 0) || 0) - (Date.parse(b.createdAt || 0) || 0));
-          item.subagents = mapped;
-          item.subagentCount = mapped.length;
-          item.activeSubagentCount = mapped.filter(
-            (s) => s.state === 'running' || s.state === 'cancelling'
-          ).length;
-        }
-      })
-    );
-  }
-
-  return {
-    ok: true,
-    available: true,
-    running,
-    recent,
-    checkedAt: new Date().toISOString(),
-  };
+function localRunState(row) {
+  const status = String(row.status || '').toUpperCase();
+  if (row.killed) return 'RUN_STATE_IDLE';
+  if (status === 'CANCELLING' || status.endsWith('_CANCELLING')) return 'RUN_STATE_CANCELLING';
+  if (status === 'RUNNING' || status.endsWith('_RUNNING') || row.not_fully_idle) return 'RUN_STATE_RUNNING';
+  return 'RUN_STATE_IDLE';
 }
 
-export async function fetchSubagentTree({ env = process.env, fetchFn = null, force = false } = {}) {
-  const canCache = !force && typeof fetchFn !== 'function' && env === process.env;
-  if (!canCache) {
-    return fetchSubagentTreeUncached({ env, fetchFn });
-  }
+export async function fetchSubagentTree({ summaryDbPath, force = false } = {}) {
   const now = Date.now();
-  if (subagentCache.data && now < subagentCache.expiresAt) {
+  if (!force && subagentCache && subagentCache.summaryDbPath === summaryDbPath && now < subagentCache.expiresAt) {
     return subagentCache.data;
   }
-  if (subagentInFlight) {
-    return subagentInFlight;
-  }
-  subagentInFlight = fetchSubagentTreeUncached({ env, fetchFn })
-    .then((res) => {
-      if (res && res.ok) {
-        subagentCache = { data: res, expiresAt: Date.now() + SUBAGENT_CACHE_TTL_MS };
+  const local = readLocalConversationActivity(summaryDbPath);
+  const childrenByParent = new Map();
+  for (const row of local?.children || []) {
+    const parentId = row.parent_conversation_id;
+    const children = childrenByParent.get(parentId) || [];
+    children.push(normalizeChildSubagent(
+      {
+        id: row.conversation_id,
+        annotations: { title: row.title },
+        state: { runState: localRunState(row) },
+      },
+      {
+        status: row.killed ? 'CANCELLED' : row.status,
+        stepCount: row.step_count,
+        trajectoryMetadata: { agentScript: { name: row.agent_name } },
       }
-      return res;
-    })
-    .finally(() => {
-      subagentInFlight = null;
-    });
-  return subagentInFlight;
+    ));
+    childrenByParent.set(parentId, children);
+  }
+  const roots = (local?.roots || []).map((row) => {
+    const subagents = childrenByParent.get(row.conversation_id) || [];
+    return {
+      id: row.conversation_id,
+      title: String(row.title || 'Untitled Conversation').trim(),
+      runState: localRunState(row),
+      updateTime: row.last_modified_time || null,
+      stepCount: Number(row.step_count || 0),
+      subagents,
+      subagentCount: subagents.length,
+      activeSubagentCount: subagents.filter((child) => child.state === 'running' || child.state === 'cancelling').length,
+    };
+  });
+  const isActive = (row) => row.runState === 'RUN_STATE_RUNNING' || row.runState === 'RUN_STATE_CANCELLING';
+  const data = {
+    ok: true,
+    available: Boolean(local),
+    hasActiveWork: local?.hasActiveWork ?? null,
+    ...(local ? {} : { reason: 'local_summaries_unavailable' }),
+    running: roots.filter(isActive),
+    recent: roots.filter((row) => !isActive(row)).slice(0, 3),
+    checkedAt: new Date(now).toISOString(),
+  };
+  subagentCache = { summaryDbPath, expiresAt: now + SUBAGENT_CACHE_TTL_MS, data };
+  return data;
+}
+
+export async function isKnownIdle(summaryDbPath) {
+  const tree = await fetchSubagentTree({ summaryDbPath, force: true });
+  return tree.hasActiveWork === false && tree.running.length === 0;
 }

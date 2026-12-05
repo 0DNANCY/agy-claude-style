@@ -8,11 +8,14 @@
       waitingPort: '等待 CDP', disconnected: '未连接',
       btnReinject: '✦ 立即应用并刷新', btnRemove: '还原原生界面', btnReset: '↺ 恢复全部默认设置', btnResetConfirm: '确认还原全部设置？', btnRefresh: '刷新连接状态',
       btnRelaunch: '立即重启启用', relaunching: '正在重启 Antigravity…',
+      confirmRelaunch: '确认任务已完成、编辑已保存，再重启 Antigravity。',
       catTheme: '🎨 主题', catWallpaper: '🎬 壁纸', catInteraction: '🎛 交互', catTelemetry: '📊 HUD', catPowertools: '⚡ 效率',
       wpParamsTitle: '壁纸与波纹参数',
       wpOffHint: '开启「全局窗口背景」或「仅欢迎首页」并选择媒体后，即可精细调节壁纸与波纹透明度。',
       wpRippleOff: '关闭 0%', wpRippleRec: '推荐 35%',
-      subBlockRewind: '会话回退与编辑', subBlockProgress: '阶段折叠与提醒', subBlockSystem: '扩展坞与系统守护',
+      subBlockRewind: '会话回退与编辑', subBlockProgress: '阶段折叠与提醒', subBlockGuardrails: '官方 Hooks 护栏与隐式快照（零风控）', subBlockSystem: '扩展坞与系统守护',
+      presetFocus: '🎯 Focus 极简', presetCockpit: '🎛 驾驶舱', presetStudio: '✨ Studio 氛围',
+      presetApplied: (name) => `已一键切换「${name}」场景预设`,
       clearSearch: '清除',
       cdpTitle: '未检测到 Antigravity 调试端口',
       cdpDesc: '正常打开原版 Antigravity 时可开启「冷启动自动重启启用」，或点击下方按钮立即带参安全重启。',
@@ -44,14 +47,13 @@
       updateBannerTitle: (cur, next) => `发现新版本 v${next}（当前 v${cur}）`,
       updateBannerNoNotes: '已准备好官方 Release 压缩包，升级过程会完整保留你的配置与本地壁纸。',
       updateBannerGitHint: '检测到当前目录为 Git 仓库，建议点击复制命令或在仓库内执行 git pull && npm run setup。',
-      btnUpdateApply: '✦ 一键升级并热重载',
+      btnUpdateApply: '✦ 安装更新',
       updatingNow: '正在下载并覆盖更新…',
-      updateReloading: '正在热重载新版本…',
       btnCopyCmd: '复制升级命令',
       copiedCmdToast: '已复制一键升级命令到剪贴板',
       btnOpenRelease: '查看 Release',
       btnUpdateDismiss: '稍后',
-      updateSuccessToast: (v) => `已升级到 v${v} 并完成热重载`,
+      updateSuccessToast: (v) => `已安装 v${v}，重启 Antigravity 后加载`,
       updateUpToDateToast: (v) => `当前 v${v} 已是最新版本`,
       updateErrToast: (e) => `更新检查/升级失败: ${e}`,
       themeStudioTitle: '主题调色工作坊',
@@ -95,7 +97,10 @@
         effortAccent: ['Claude 推理色阶强调', '在 Claude 滑块与像素矩阵上启用蓝紫色阶高亮'],
         performanceBackdrop: ['梁武峰 性能人像背景', '选择梁武峰模式下 31 帧人像剪影的渲染区域'],
         smoothCaret: ['平滑输入光标', '输入框启用流畅过渡光标动画'],
-        mascot: ['输入框像素螃蟹挂件', '在输入框/首页展示像素风小螃蟹动态彩蛋'],
+        mascot: ['输入框像素螃蟹挂件', '在输入框/首页/侧栏展示像素风小螃蟹 Clawd 动态陪伴'],
+        petMode: ['Clawd 互动与彩蛋浓度', '极简（仅熔断/高水位提醒）、轻陪伴（默认）或满彩蛋（含冲浪/全套彩蛋）'],
+        petPersonality: ['Clawd 语录性格', '切换 5 语言内置气泡性格：暖心搭子、傲娇钳子或极简禅师'],
+        petAccessory: ['Clawd 像素衣橱配饰', '自动佩戴节日/已解锁 SVG 配饰，或手动指定配饰/关闭'],
         homeRipple: ['首页字符矩阵波纹', '在欢迎页呈现柔和字符矩阵水波背景'],
         inlineStats: ['对话内嵌统计与剩余用量环', '在输入框底栏展示 Token 统计与剩余用量圆环'],
         ringMode: ['右下角圆环显示模式', '切换上下文剩余、模型配额剩余或双圆环模式'],
@@ -119,6 +124,10 @@
         headerExtensionsBar: ['顶栏扩展菜单与收藏', '工具栏扩展菜单（右键关闭侧栏），★ 收藏固定至顶栏'],
         sidebarExtensionsSection: ['左侧栏「扩展」收藏区', '默认收起，已收藏扩展常驻显示并可直达主面板'],
         hideOnClose: ['关闭窗口挂后台', '仅拦截关闭窗口行为并隐藏至后台免重载，绝不劫持 Cmd+W/Ctrl+W 关闭标签页（Cmd+Q / Alt+F4 正常退出）'],
+        loopBreakerEnabled: ['失控重试防烧额度熔断器', '官方 Hook 检测到连续同类工具报错时自动暂停本轮重试，保护配额'],
+        loopBreakerThreshold: ['熔断连续报错阈值', '同一工具连续出现相同报错达到此次数后触发熔断刹车'],
+        gitShadowCheckpoint: ['回合前自动 Git 隐式快照', '通过 git stash create 记录可回溯树对象，绝不污染 git status 或 stash 列表'],
+        hookInlineStatus: ['零 Token 内联状态条（实验）', '通过官方 user_markdown 在对话流渲染轻量护栏状态，0 Token 发给模型'],
         autoRelaunchWithCdp: ['冷启动自动重启启用', '直接打开原版 Antigravity 未检测到 CDP 时，自动带调试端口与代理重启一次（120s 冷却 + 2 次失败熔断）'],
         autoCheckUpdate: ['自动检查插件更新', '打开面板时按 6 小时周期静默检查 GitHub 最新 Release 版本，发现更新时给出温和提示'],
       },
@@ -139,6 +148,15 @@
         quotaCycleMode: [['auto', '自动（较低项）'], ['weekly', '仅周限额'], ['5h', '仅 5 小时限额']],
         hudRimSource: [['auto', '跟随圆环'], ['context', '上下文进度'], ['quota', '配额周期进度']],
         undoConfirmMode: [['picker', '模式选择弹窗'], ['prompt', '二次确认'], ['auto_both', '直接撤回全部'], ['auto_chat', '仅撤回对话']],
+        petMode: [['focus', '极简静默'], ['companion', '轻陪伴（推荐）'], ['playground', '满彩蛋乐园']],
+        petPersonality: [['cozy', '暖心搭子'], ['tsundere', '傲娇钳子'], ['zen', '极简禅师']],
+        petAccessory: [
+          ['auto', '自动（节日/已解锁）'], ['none', '无配饰'],
+          ['scholar-hat', '🎓 书海学者帽'], ['conductor-bowtie', '🎻 蜂群指挥结'],
+          ['breaker-shield', '🛡️ 熔断守护徽'], ['tidy-headband', '🧹 整理达人带'],
+          ['night-moon', '🌙 守夜星月帽'], ['green-crown', '👑 连绿测试冠'],
+          ['contra-visor', '🕶️ 秘籍霓虹镜'], ['duck-buddy', '🦆 小黄鸭搭档'],
+        ],
       },
     },
     en: {
@@ -147,11 +165,14 @@
       waitingPort: 'Waiting for CDP', disconnected: 'Disconnected',
       btnReinject: 'Apply & Refresh Now', btnRemove: 'Restore Native UI', btnReset: '↺ Reset All Settings', btnResetConfirm: 'Click Again to Reset All', btnRefresh: 'Refresh Connection',
       btnRelaunch: 'Relaunch Now', relaunching: 'Relaunching Antigravity…',
+      confirmRelaunch: 'Restart Antigravity after tasks finish and edits are saved?',
       catTheme: '🎨 Theme', catWallpaper: '🎬 Wallpaper', catInteraction: '🎛 Input', catTelemetry: '📊 HUD', catPowertools: '⚡ Tools',
       wpParamsTitle: 'Wallpaper & Ripple Tuning',
       wpOffHint: 'Select Global Window or Home Only above to fine-tune wallpaper opacity, blur, and ripple strength.',
       wpRippleOff: 'Off 0%', wpRippleRec: 'Rec 35%',
-      subBlockRewind: 'Rewind & Editing', subBlockProgress: 'Stages & Alerts', subBlockSystem: 'Extensions & System',
+      subBlockRewind: 'Rewind & Editing', subBlockProgress: 'Stages & Alerts', subBlockGuardrails: 'Official Hooks & Shadow Snapshots (Zero-Risk)', subBlockSystem: 'Extensions & System',
+      presetFocus: '🎯 Focus', presetCockpit: '🎛 Cockpit', presetStudio: '✨ Studio',
+      presetApplied: (name) => `Applied "${name}" preset`,
       clearSearch: 'Clear',
       cdpTitle: 'Antigravity Debug Port Not Detected',
       cdpDesc: 'Enable Cold-Start Auto-Relaunch below or click to relaunch Antigravity with CDP safely.',
@@ -182,14 +203,13 @@
       updateBannerTitle: (cur, next) => `Update Available: v${next} (current v${cur})`,
       updateBannerNoNotes: 'Official Release archive ready. Your config.json and local wallpapers will be preserved.',
       updateBannerGitHint: 'Git checkout detected. Copy the command or run git pull && npm run setup in your repository.',
-      btnUpdateApply: '✦ Upgrade & Hot Reload',
+      btnUpdateApply: '✦ Install Update',
       updatingNow: 'Downloading & applying update…',
-      updateReloading: 'Hot reloading new version…',
       btnCopyCmd: 'Copy Command',
       copiedCmdToast: 'Upgrade command copied to clipboard',
       btnOpenRelease: 'View Release',
       btnUpdateDismiss: 'Later',
-      updateSuccessToast: (v) => `Upgraded to v${v} and reloaded`,
+      updateSuccessToast: (v) => `Installed v${v}. Restart Antigravity to load it.`,
       updateUpToDateToast: (v) => `v${v} is already up to date`,
       updateErrToast: (e) => `Update error: ${e}`,
       themeStudioTitle: 'Theme Color Studio',
@@ -233,7 +253,10 @@
         effortAccent: ['Claude Effort Color Accent', 'Use blue-violet effort tint ramp on Claude slider & pixel matrix'],
         performanceBackdrop: ['Liang Wufeng Portrait Backdrop', 'Where the 31-frame cutout portrait renders in Liang Wufeng mode'],
         smoothCaret: ['Smooth Caret', 'Animated caret transitions in composer'],
-        mascot: ['Pixel Crab Mascot', 'Show pixel crab easter egg near composer/home'],
+        mascot: ['Pixel Crab Mascot', 'Show pixel crab Clawd companion in composer/home/sidecar'],
+        petMode: ['Clawd Interaction Density', 'Focus (critical alerts only), Companion (balanced), or Playground (all easter eggs)'],
+        petPersonality: ['Clawd Quote Personality', '5-language bubble voice: Cozy buddy, Tsundere crab, or Zen minimalist'],
+        petAccessory: ['Clawd SVG Wardrobe', 'Auto-equip seasonal/unlocked SVG accessories or pick a specific item'],
         homeRipple: ['Home Matrix Ripple', 'Subtle ambient matrix ripple on welcome canvas'],
         inlineStats: ['Inline Stats & Remaining Ring', 'Show token stats and remaining usage ring in footer'],
         ringMode: ['Bottom-Right Ring Mode', 'Context remaining, model quota remaining, or dual rings'],
@@ -257,6 +280,10 @@
         headerExtensionsBar: ['Header Extensions Menu & Pins', 'Extensions menu (right-click closes side pane); ★ pins stay on bar'],
         sidebarExtensionsSection: ['Sidebar Extensions & Favorites', 'Collapsed by default; ★ favorites stay visible for main panel'],
         hideOnClose: ['Hide to Background on Close', 'Intercepts window close only (never hijacks Cmd+W/Ctrl+W tab closing; Cmd+Q / Alt+F4 quits)'],
+        loopBreakerEnabled: ['Runaway Loop Breaker (Hook)', 'Pause automated retry loops after consecutive identical tool errors to protect quota'],
+        loopBreakerThreshold: ['Loop Breaker Threshold', 'Consecutive identical tool failures before pausing the turn'],
+        gitShadowCheckpoint: ['Git Shadow Checkpoints (Hook)', 'Capture turn-start workspace snapshot via `git stash create` without dirtying status or stash'],
+        hookInlineStatus: ['Zero-Token Inline Status (Hook)', 'Render compact local guard badge via official user_markdown (0 tokens sent to model)'],
         autoRelaunchWithCdp: ['Cold-Start Auto-Relaunch', 'Auto-relaunch stock Antigravity once with CDP (+ proxy) if debug port is missing (120s cooldown & 2-fail breaker)'],
         autoCheckUpdate: ['Auto-Check for Updates', 'Silently check GitHub Releases every 6 hours and show an upgrade banner when a newer release is available'],
       },
@@ -277,6 +304,15 @@
         quotaCycleMode: [['auto', 'Auto (Lowest)'], ['weekly', 'Weekly Only'], ['5h', '5h Window Only']],
         hudRimSource: [['auto', 'Follow Ring'], ['context', 'Context'], ['quota', 'Quota Cycle']],
         undoConfirmMode: [['picker', 'Mode Picker'], ['prompt', 'Prompt'], ['auto_both', 'Instant (All)'], ['auto_chat', 'Instant (Chat)']],
+        petMode: [['focus', 'Focus (Quiet)'], ['companion', 'Companion (Rec)'], ['playground', 'Playground (All Eggs)']],
+        petPersonality: [['cozy', 'Cozy'], ['tsundere', 'Tsundere'], ['zen', 'Zen']],
+        petAccessory: [
+          ['auto', 'Auto (Seasonal/Unlocked)'], ['none', 'None'],
+          ['scholar-hat', '🎓 Scholar Cap'], ['conductor-bowtie', '🎻 Conductor Bow'],
+          ['breaker-shield', '🛡️ Breaker Shield'], ['tidy-headband', '🧹 Tidy Headband'],
+          ['night-moon', '🌙 Night Owl Moon'], ['green-crown', '👑 Green Crown'],
+          ['contra-visor', '🕶️ Contra Visor'], ['duck-buddy', '🦆 Rubber Duck'],
+        ],
       },
     },
   };
@@ -299,7 +335,7 @@
       icon: '🎛',
       titleKey: 'grpInteraction',
       defaultOpen: true,
-      keys: ['effortSliderStyle', 'effortAccent', 'performanceBackdrop', 'smoothCaret', 'mascot', 'homeRipple'],
+      keys: ['effortSliderStyle', 'effortAccent', 'performanceBackdrop', 'smoothCaret', 'mascot', 'petMode', 'petPersonality', 'petAccessory', 'homeRipple'],
     },
     {
       id: 'telemetry',
@@ -314,7 +350,7 @@
       icon: '⚡',
       titleKey: 'grpPowertools',
       defaultOpen: true,
-      keys: ['taskProgressCard', 'stageCollapse', 'stagePromptInjection', 'windowUnreadTitle', 'branchSession', 'messageEdit', 'fileContextMenu', 'rewindPanel', 'undoConfirmMode', 'headerExtensionsBar', 'sidebarExtensionsSection', 'hideOnClose', 'autoRelaunchWithCdp', 'autoCheckUpdate'],
+      keys: ['taskProgressCard', 'stageCollapse', 'stagePromptInjection', 'windowUnreadTitle', 'branchSession', 'messageEdit', 'fileContextMenu', 'rewindPanel', 'undoConfirmMode', 'loopBreakerEnabled', 'loopBreakerThreshold', 'gitShadowCheckpoint', 'hookInlineStatus', 'headerExtensionsBar', 'sidebarExtensionsSection', 'hideOnClose', 'autoRelaunchWithCdp', 'autoCheckUpdate'],
     },
   ];
 
@@ -325,6 +361,7 @@
     wpDim: { min: -50, max: 85, step: 1, unit: '%', def: 25 },
     wpSurfaceAlpha: { min: 15, max: 100, step: 1, unit: '%', def: 76 },
     wpRate: { min: 25, max: 200, step: 5, unit: '%', def: 100 },
+    loopBreakerThreshold: { min: 2, max: 10, step: 1, unit: 'x', def: 3 },
   };
 
   const SUBROW_RULES = {
@@ -340,6 +377,10 @@
     placeholderStyle: { dim: (cfg) => !cfg.composerRestyle },
     effortAccent: { badgeKey: 'badgeClaude', dim: (cfg) => (cfg.effortSliderStyle || 'claude') !== 'claude' },
     performanceBackdrop: { badgeKey: 'badgeLwf', dim: (cfg) => cfg.effortSliderStyle !== 'liangwufeng' },
+    petMode: { dim: (cfg) => cfg.mascot === 'off' },
+    petPersonality: { dim: (cfg) => cfg.mascot === 'off' },
+    petAccessory: { dim: (cfg) => cfg.mascot === 'off' },
+    loopBreakerThreshold: { dim: (cfg) => cfg.loopBreakerEnabled === false },
     stagePromptInjection: { dim: (cfg) => cfg.stageCollapse === false },
     undoConfirmMode: { dim: (cfg) => cfg.rewindPanel === false },
     quotaCycleMode: { dim: (cfg) => (cfg.ringMode || 'context') === 'context' && !(cfg.hudRimProgress === true && cfg.hudRimSource === 'quota') },
@@ -383,10 +424,74 @@
     'headerExtensionsBar',
     'sidebarExtensionsSection',
     'hideOnClose',
-    'autoRelaunchWithCdp',
+    'loopBreakerEnabled',
+    'gitShadowCheckpoint',
     'autoCheckUpdate',
     'rewindPanel',
   ]);
+
+  const SCENE_PRESETS = [
+    {
+      id: 'focus',
+      labelKey: 'presetFocus',
+      updates: {
+        wpMode: 'off',
+        homeRipple: false,
+        glassEffect: false,
+        sidebarCompact: true,
+        compactChatLayout: true,
+        hudTopBar: false,
+        hudBottomBar: false,
+        hudRimProgress: false,
+        hudFooterChip: false,
+        stageCollapse: true,
+        loopBreakerEnabled: true,
+        gitShadowCheckpoint: true,
+        petMode: 'focus',
+      },
+    },
+    {
+      id: 'cockpit',
+      labelKey: 'presetCockpit',
+      updates: {
+        wpMode: 'off',
+        homeRipple: false,
+        glassEffect: true,
+        sidebarCompact: true,
+        compactChatLayout: true,
+        inlineStats: true,
+        ringMode: 'context',
+        turnBadges: true,
+        hudTopBar: true,
+        hudBottomBar: false,
+        hudRimProgress: false,
+        hudFooterChip: true,
+        hudCompact: true,
+        taskProgressCard: true,
+        stageCollapse: true,
+        loopBreakerEnabled: true,
+        gitShadowCheckpoint: true,
+        petMode: 'companion',
+      },
+    },
+    {
+      id: 'studio',
+      labelKey: 'presetStudio',
+      updates: {
+        homeLayout: 'studio',
+        homeRipple: true,
+        glassEffect: true,
+        composerRestyle: true,
+        smoothCaret: true,
+        sidebarCompact: false,
+        compactChatLayout: false,
+        mascot: 'crab',
+        petMode: 'playground',
+        loopBreakerEnabled: true,
+        gitShadowCheckpoint: true,
+      },
+    },
+  ];
 
   function allKeysOfGroup(group) {
     return [...(group.keys || []), ...(group.hudKeys || [])];
@@ -749,37 +854,16 @@
       }
     }
 
-    async function pollUntilUpgraded(targetVer) {
-      const deadline = Date.now() + 12000;
-      while (Date.now() < deadline) {
-        await new Promise((r) => setTimeout(r, 800));
-        try {
-          const res = await app.apiFetch('/api/status', { method: 'GET' });
-          if (!res.ok) continue;
-          const st = await res.json();
-          if (st?.ok) {
-            await app.refreshStatus();
-            if (!targetVer || st.version === targetVer || !st.update?.hasUpdate) {
-              return true;
-            }
-          }
-        } catch {}
-      }
-      return false;
-    }
-
     async function handleApplyUpdate() {
       if (updateApplyBusy || updateCheckBusy) return;
       const t = getT();
-      const applyBtn = document.getElementById('btn-update-apply');
       updateApplyBusy = true;
       renderUpdateSection(latestUpdateState, t);
       try {
         const targetVersion = latestUpdateState?.latestVersion || '';
-        const downloadUrl = latestUpdateState?.downloadUrl || '';
         const res = await app.apiFetch('/api/update/apply', {
           method: 'POST',
-          body: JSON.stringify({ targetVersion, downloadUrl }),
+          body: JSON.stringify({ targetVersion }),
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.ok) {
@@ -790,7 +874,6 @@
           await app.refreshStatus();
           return;
         }
-        if (applyBtn) applyBtn.textContent = getT().updateReloading;
         const upgradedVer = data.updatedVersion || targetVersion;
         latestUpdateState = {
           ...(latestUpdateState || {}),
@@ -798,7 +881,6 @@
           latestVersion: upgradedVer,
           hasUpdate: false,
         };
-        await pollUntilUpgraded(upgradedVer);
         app.showToast(getT().updateSuccessToast(upgradedVer));
         renderUpdateSection(latestUpdateState, getT());
       } catch (err) {
@@ -1177,6 +1259,7 @@
 
     function renderPowertoolsBlocks(body, keys, cfg, t) {
       const blocks = [
+        { titleKey: 'subBlockGuardrails', keys: ['loopBreakerEnabled', 'loopBreakerThreshold', 'gitShadowCheckpoint', 'hookInlineStatus'] },
         { titleKey: 'subBlockRewind', keys: ['rewindPanel', 'undoConfirmMode', 'branchSession', 'messageEdit', 'fileContextMenu'] },
         { titleKey: 'subBlockProgress', keys: ['taskProgressCard', 'stageCollapse', 'stagePromptInjection', 'windowUnreadTitle'] },
         { titleKey: 'subBlockSystem', keys: ['headerExtensionsBar', 'sidebarExtensionsSection', 'hideOnClose', 'autoRelaunchWithCdp', 'autoCheckUpdate'] },
@@ -1195,11 +1278,34 @@
       }
     }
 
+    function renderScenePresetsBar(cfg, t) {
+      const bar = document.getElementById('ctrl-presets-bar');
+      if (!bar) return;
+      bar.innerHTML = '';
+      for (const preset of SCENE_PRESETS) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        const isMatch =
+          (preset.id === 'focus' && cfg.petMode === 'focus' && cfg.homeRipple === false && cfg.compactChatLayout === true) ||
+          (preset.id === 'cockpit' && cfg.petMode === 'companion' && cfg.hudTopBar === true && cfg.compactChatLayout === true) ||
+          (preset.id === 'studio' && cfg.petMode === 'playground' && cfg.homeRipple === true);
+        btn.className = 'ctrl-preset-pill' + (isMatch ? ' is-active' : '');
+        const label = t[preset.labelKey] || preset.id;
+        btn.textContent = label;
+        btn.addEventListener('click', async () => {
+          const ok = await app.saveUpdates(preset.updates);
+          if (ok) app.showToast(t.presetApplied(label));
+        });
+        bar.appendChild(btn);
+      }
+    }
+
     function renderForm(cfg) {
       const t = getT();
       const container = document.getElementById('sections');
       const q = searchQuery.trim().toLowerCase();
       container.innerHTML = '';
+      renderScenePresetsBar(cfg, t);
       renderCategoryBar(t);
       syncFoldButton();
 
