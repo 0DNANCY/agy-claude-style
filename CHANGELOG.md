@@ -2,6 +2,16 @@
 
 All notable changes to **AGY Claude Style (`agy-claude-style`)** are documented in this file.
 
+## [v4.2.1] - 2026-12-05
+
+### 🚀 一行命令安全安装与脚本加固
+- **Release 独立脚本发布（`.github/workflows/release.yml`）**：将 `install.sh` 与 `install.ps1` 作为独立资产随 Release 一并发布并写入 `SHA256SUMS.txt`，支持通过 `irm ... | iex`（Windows）与 `curl -fsSL ... | bash`（macOS / Linux）一行命令直接安装或卸载。
+- **安装脚本安全与可用性增强**：`install.sh` 全量逻辑封装进末行 `main "$@"` 防止流截断半执行，并强制 HTTPS/TLS 1.2+；`install.sh` 与 `install.ps1` 均新增 GitHub API 限流（403）时的 `releases/latest` 跳转回退，并移除版本降级限制以方便按需回退。
+
+**Full Changelog**: https://github.com/0DNANCY/agy-claude-style/compare/v4.2.0...v4.2.1
+
+---
+
 ## [v4.2.0] - 2026-12-05
 
 `v4.2.0` 新增 **零风控官方 Lifecycle Hooks 护栏套件、Prompt Cache 热度与控制室场景预设、Clawd 6 套沉睡精灵唤醒与全套彩蛋互动**，并完成 **被动配额快照迁移与后台遥测线程优化、AI 输出与审阅 Diff 翻译保护、控制室全量英文界面本地化**（[#35](https://github.com/0DNANCY/agy-claude-style/pull/35)、[#36](https://github.com/0DNANCY/agy-claude-style/pull/36)、[#37](https://github.com/0DNANCY/agy-claude-style/pull/37)）。
