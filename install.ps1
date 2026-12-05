@@ -437,7 +437,13 @@ function Install-VerifiedPayload([string]$Target, [string]$ExpectedVersion) {
         }
       }
     }
-    if (Test-Path -LiteralPath $Target) { [IO.Directory]::Move($Target, $previous) }
+    if (Test-Path -LiteralPath $Target) {
+      try {
+        [IO.Directory]::Move($Target, $previous)
+      } catch {
+        throw "Failed to replace existing plugin directory '$Target' because files inside it are in use (Access Denied). Please completely exit Antigravity (including the system tray / Task Manager) and re-run this installer. Original error: $($_.Exception.Message)"
+      }
+    }
     try { [IO.Directory]::Move($stage, $Target) } catch {
       if (Test-Path -LiteralPath $previous) { [IO.Directory]::Move($previous, $Target) }
       throw
