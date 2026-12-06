@@ -1268,3 +1268,88 @@ test('usage-core excludes 5h-only bucket from bWeek, requires ttft > 0 for strea
   assert.ok(fbRes.contextUsed >= 18000 && fbRes.contextUsed < 25000, `Step fallback must preserve ~18k post-compaction baseline, got ${fbRes.contextUsed}`);
 });
 
+test('normalizeQuotaData smartly collapses shared passive pools by brand and preserves single-family or divergent pools', () => {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const geminiReset = new Date((nowSec + 7200) * 1000).toISOString();
+  const claudeReset = new Date((nowSec + 10800) * 1000).toISOString();
+
+  const collapsed = usageCore.normalizeQuotaData(null, {
+    userStatus: {
+      cascadeModelConfigData: {
+        clientModelConfigs: [
+          { label: 'Gemini 4.5 Pro (High)', quotaInfo: { remainingFraction: 0.8, resetTime: geminiReset } },
+          { label: 'Gemini 4.5 Pro (Low)', quotaInfo: { remainingFraction: 0.8, resetTime: geminiReset } },
+          { label: 'Gemini 4.5 Flash', quotaInfo: { remainingFraction: 0.8, resetTime: geminiReset } },
+          { label: 'Claude Sonnet 4.6 (Thinking)', quotaInfo: { remainingFraction: 0.6, resetTime: claudeReset } },
+          { label: 'Claude Opus 4.6 (Thinking)', quotaInfo: { remainingFraction: 0.6, resetTime: claudeReset } },
+          { label: 'GPT-OSS 120B (Medium)', quotaInfo: { remainingFraction: 0.6, resetTime: claudeReset } },
+          { label: 'DeepSeek R1', quotaInfo: { remainingFraction: 0.6, resetTime: claudeReset } },
+          { label: 'Orchestrator (Carbon)', quotaInfo: { remainingFraction: 0.8, resetTime: geminiReset } },
+        ],
+      },
+    },
+  });
+
+  assert.deepEqual(
+    collapsed.groups.map((g) => g.groupName),
+    ['Gemini', 'Claude & GPT', 'DeepSeek R1']
+  );
+  assert.deepEqual(collapsed.groups[0].families, ['Gemini 4.5 Pro', 'Gemini 4.5 Flash']);
+  assert.deepEqual(collapsed.groups[1].families, [
+    'Claude Sonnet 4.6 (Thinking)',
+    'Claude Opus 4.6 (Thinking)',
+    'GPT-OSS 120B',
+  ]);
+  assert.equal(collapsed.groups[2].families, undefined);
+  assert.equal(collapsed.groups[0].b5h, null);
+  assert.equal(collapsed.groups[0].bWeek, null);
+  assert.ok(collapsed.groups[0].buckets[0].resetSeconds > 7000);
+  assert.ok(collapsed.groups[0].buckets[0].resetIn.length > 0);
+  assert.match(usageCore.fmtResetTime(collapsed.groups[0].buckets[0].resetSeconds, 'en'), /^\d+h/);
+
+  const activeFlash = usageCore.getActiveQuotaInfo(collapsed, 'Gemini 4.5 Flash');
+  assert.equal(activeFlash?.groupName, 'Gemini');
+  assert.equal(activeFlash?.effectiveRemainingPct, 80);
+  assert.equal(activeFlash?.b5h, null);
+  assert.equal(activeFlash?.bWeek, null);
+  assert.ok(activeFlash?.buckets[0]?.resetSeconds > 7000);
+
+  const activeGpt = usageCore.getActiveQuotaInfo(collapsed, 'gpt-oss-120b');
+  assert.equal(activeGpt?.groupName, 'Claude & GPT');
+  assert.equal(activeGpt?.effectiveRemainingPct, 60);
+  assert.equal(usageCore.getActiveQuotaInfo(collapsed, 'Orchestrator (Carbon)')?.groupName, 'Gemini');
+
+  // Edge guard: standalone Orchestrator config is kept only when no non-Orchestrator models exist
+  const orchOnly = usageCore.normalizeQuotaData(null, {
+    userStatus: {
+      cascadeModelConfigData: {
+        clientModelConfigs: [{ label: 'Orchestrator (Carbon)', quotaInfo: { remainingFraction: 0.5, resetTime: geminiReset } }],
+      },
+    },
+  });
+  assert.deepEqual(orchOnly.groups.map((g) => g.groupName), ['Orchestrator (Carbon)']);
+
+  // Divergent pools within the same brand stay separate, while shared sub-pools collapse & disambiguate
+  const splitQuota = usageCore.normalizeQuotaData(null, {
+    userStatus: {
+      cascadeModelConfigData: {
+        clientModelConfigs: [
+          { label: 'Gemini 4 Argon (High)', quotaInfo: { remainingFraction: 0.4, resetTime: geminiReset } },
+          { label: 'Gemini 3.8 Pro', quotaInfo: { remainingFraction: 0.8, resetTime: claudeReset } },
+          { label: 'Gemini 4.5 Pro', quotaInfo: { remainingFraction: 0.8, resetTime: claudeReset } },
+          { label: 'Gemini 3.8 Flash', quotaInfo: { remainingFraction: 0.9, resetTime: geminiReset } },
+          { label: 'Gemini 4.5 Flash', quotaInfo: { remainingFraction: 0.9, resetTime: geminiReset } },
+          { label: 'Gemini Future ZeroReset', quotaInfo: { remainingFraction: 0.9 } },
+        ],
+      },
+    },
+  });
+
+  assert.deepEqual(
+    splitQuota.groups.map((g) => g.groupName),
+    ['Gemini 4 Argon', 'Gemini (Pro)', 'Gemini (Flash)', 'Gemini Future ZeroReset']
+  );
+  assert.equal(usageCore.getActiveQuotaInfo(splitQuota, 'Gemini 4 Argon (High)')?.groupName, 'Gemini 4 Argon');
+  assert.equal(usageCore.getActiveQuotaInfo(splitQuota, 'Gemini 4.5 Flash')?.groupName, 'Gemini (Flash)');
+});
+

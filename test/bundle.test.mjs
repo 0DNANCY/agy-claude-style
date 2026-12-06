@@ -3943,6 +3943,7 @@ test('HUD follows client quota changes without requesting quota, with context ac
 
   let quotaCalls = 0;
   let notifyQuotaChange;
+  let clientModelConfigs = [];
   let modelGroups = [
     { groupName: 'Claude Sonnet', buckets: [{ id: 'b5h', window: '5h', remainingFraction: 0.65 }] },
   ];
@@ -3975,6 +3976,7 @@ test('HUD follows client quota changes without requesting quota, with context ac
       userStatus: {
         cascadeModelConfigData: {
           clientModelGroups: modelGroups,
+          clientModelConfigs,
         },
       },
     }),
@@ -4116,10 +4118,50 @@ test('HUD follows client quota changes without requesting quota, with context ac
     const clearedQuota = runtime.waitForQuotaSnapshot(nextCycle.revision);
     modelGroups = [];
     notifyQuotaChange();
-    assert.equal((await clearedQuota).pools.length, 0);
+    const clearedSnap = await clearedQuota;
+    assert.equal(clearedSnap.pools.length, 0);
     assert.ok(!quotaPopover.innerHTML.includes('42.0%'));
     runtime.refreshConfig({ ...cdp.DEFAULT_CONFIG, ringMode: 'quota' });
     assert.equal(ringBtn.getAttribute('data-ring-mode'), 'quota');
+    assert.equal(quotaCalls, 0);
+
+    // 6. Passive clientModelConfigs fallback collapses shared pools, hides Orchestrator, and labels <5h / >5h reset countdowns
+    const resetClaude = new Date(Date.now() + 2 * 3600 * 1000).toISOString();
+    const resetGemini = new Date(Date.now() + 26 * 3600 * 1000).toISOString();
+    const resetThresholdShort = new Date(Date.now() + (5 * 3600 + 30) * 1000).toISOString();
+    const resetThresholdLong = new Date(Date.now() + (5 * 3600 + 120) * 1000).toISOString();
+    const collapsedQuota = runtime.waitForQuotaSnapshot(clearedSnap.revision);
+    clientModelConfigs = [
+      { label: 'Orchestrator (Carbon)', quotaInfo: { remainingFraction: 0.9, resetTime: resetGemini } },
+      { label: 'Claude Sonnet 4.6 (Thinking)', quotaInfo: { remainingFraction: 0.65, resetTime: resetClaude } },
+      { label: 'Claude Opus 4.6 (Thinking)', quotaInfo: { remainingFraction: 0.65, resetTime: resetClaude } },
+      { label: 'GPT-OSS 120B (Medium)', quotaInfo: { remainingFraction: 0.65, resetTime: resetClaude } },
+      { label: 'Gemini 4.5 Pro (High)', quotaInfo: { remainingFraction: 0.9, resetTime: resetGemini } },
+      { label: 'Gemini 4.5 Flash', quotaInfo: { remainingFraction: 0.9, resetTime: resetGemini } },
+      { label: 'Boundary Short Pool', quotaInfo: { remainingFraction: 0.7, resetTime: resetThresholdShort } },
+      { label: 'Boundary Long Pool', quotaInfo: { remainingFraction: 0.5, resetTime: resetThresholdLong } },
+    ];
+    notifyQuotaChange();
+    const collapsedSnap = await collapsedQuota;
+    assert.deepEqual(
+      collapsedSnap.pools.map((p) => p.name),
+      ['Claude & GPT', 'Gemini', 'Boundary Short Pool', 'Boundary Long Pool']
+    );
+    assert.ok(quotaPopover.innerHTML.includes('Claude &amp; GPT'));
+    assert.ok(!quotaPopover.innerHTML.includes('Orchestrator'));
+    assert.ok(
+      quotaPopover.innerHTML.includes('title="Claude Sonnet 4.6 (Thinking) / Claude Opus 4.6 (Thinking) / GPT-OSS 120B"')
+    );
+    assert.match(quotaPopover.innerHTML, /重置（&lt;5h）：?:?\s*\d+(?:h|小时)\s*\d+(?:m|分)/);
+    assert.match(quotaPopover.innerHTML, /重置（&gt;5h）:\s*1天\d+小时/);
+    assert.match(quotaPopover.innerHTML, /重置（&lt;5h）:\s*5小时0分/);
+    assert.match(quotaPopover.innerHTML, /重置（&gt;5h）:\s*5小时[12]分/);
+    assert.match(quotaPopover.innerHTML, /ag-cs-ctx-quota-pill[^>]*>[^<]*65\.0%\s*·\s*重置（&lt;5h）\s+\d+(?:h|小时)\s*\d+(?:m|分)/);
+    assert.match(ringBtn.getAttribute('title') || '', /重置（<5h）\s+\d+(?:h|小时)\s*\d+(?:m|分)/);
+
+    runtime.refreshConfig({ ...cdp.DEFAULT_CONFIG, ringMode: 'both' });
+    const dualQuotaRing = footer.querySelector('.ag-cs-quota-ring');
+    assert.match(dualQuotaRing?.getAttribute('title') || '', /65\.0%\s*·\s*重置（<5h）\s+\d+(?:h|小时)\s*\d+(?:m|分)/);
     assert.equal(quotaCalls, 0);
 
     vm.runInNewContext(cdp.REMOVE_EXPRESSION, sandbox);
