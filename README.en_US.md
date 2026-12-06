@@ -15,19 +15,19 @@
 
 **Let `Clawd`, the blinking, slacking-off, ticklish pixel crab, keep you company while coding in Google Antigravity** `(๑•̀ㅂ•́)و✧`
 
-An all-in-one UI restyling, 5-language localization, and Token HUD telemetry enhancement plugin for **Google Antigravity** (Windows / macOS / Linux).<br/>
-Powered by live injection over Antigravity's built-in **Chrome DevTools Protocol (CDP)** debug port — **zero modifications to any original installation files**, with hot reload and one-click clean restoration 🌊
+An all-in-one UI restyling, **Apple Design fluid theme**, **Typography Studio**, **local dynamic wallpapers**, **zero-risk Lifecycle Hooks**, 5-language localization, and Token HUD telemetry enhancement plugin for **Google Antigravity** (Windows / macOS / Linux).<br/>
+Powered by the native Antigravity plugin architecture and built-in **Chrome DevTools Protocol (CDP)** debug port — **zero modifications to any original installation files**, with `<2KB` lightweight hot reload, one-click online upgrade, and clean restoration 🌊
 
 <p>
+  <a href="#version-highlights"><img src="https://img.shields.io/badge/Version-v5.0.1-1D6FE8?style=flat-square" alt="Version: v5.0.1" /></a>
+  <a href="#apple-design--theme-workshop"><img src="https://img.shields.io/badge/Theme-Apple_Design_%2B_Classic_Studio-0A84FF?style=flat-square" alt="Theme: Apple Design + Classic Studio" /></a>
   <a href="#clawd-care-guide"><img src="https://img.shields.io/badge/Clawd_Mascot-19_Animations-D97757?style=flat-square" alt="Clawd Mascot: 19 Animations" /></a>
   <a href="#quick-start"><img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-4D6BFE?style=flat-square" alt="Platform: Windows | macOS | Linux" /></a>
-  <a href="#core-features"><img src="https://img.shields.io/badge/Powertools-Control_Room_%2B_Plugin-9A77FF?style=flat-square" alt="Powertools: Control Room + Plugin" /></a>
   <a href="#core-features"><img src="https://img.shields.io/badge/i18n-5_Languages-E2A45F?style=flat-square" alt="i18n: 5 Languages" /></a>
-  <a href="#requirements"><img src="https://img.shields.io/badge/Zero--Mod-CDP_Live_Inject-63C59A?style=flat-square" alt="Zero-Mod: CDP Live Inject" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-8FA4FF?style=flat-square" alt="License: MIT" /></a>
 </p>
 
-[✨ Core Features](#core-features) · [🧰 Powertools & Control Room](#powertools-control-room) · [🦀 Clawd Care Guide](#clawd-care-guide) · [🚀 Quick Start](#quick-start) · [⚙️ Configuration](#configuration) · [🗂️ Project Structure](#project-structure) · [💌 Credits](#credits)
+[✨ Core Features](#core-features) · [ Apple Design](#apple-design--theme-workshop) · [🔤 Typography Studio](#typography-studio) · [🧰 Powertools & Control Room](#powertools-control-room) · [🦀 Clawd Care Guide](#clawd-care-guide) · [🚀 Quick Start](#quick-start) · [⚙️ Configuration](#configuration)
 
 </div>
 
@@ -40,14 +40,17 @@ Powered by live injection over Antigravity's built-in **Chrome DevTools Protocol
 ## 🗺️ Table of Contents
 
 - [✨ Core Features](#core-features)
-  - [🧰 Powertools Suite & 3-Tab Control Room (`v2.2.0`)](#powertools-control-room)
+  - [ 1. Apple Design Theme, Standalone Fluid Physics & Theme Workshop](#apple-design--theme-workshop)
+  - [🔤 2. Global Typography & 6-Level Font Weight Studio](#typography-studio)
+  - [🎬 3. Local Video/Image Dynamic Wallpapers, Studio Home & Sidebar Polish](#dynamic-wallpapers--studio-home)
+  - [🎚️ 4. Three-Style Effort Slider & Token HUD](#effort-slider--token-hud)
+  - [🛡️ 5. Zero-Risk Official Lifecycle Hooks & Shadow Checkpoints](#lifecycle-hooks-guardrails)
+  - [🌐 6. 5-Language i18n, Translation Protection & Online Hot Upgrade](#i18n--online-upgrade)
+  - [🧰 7. Powertools Suite & 3-Tab Control Room](#powertools-control-room)
   - [📢 Stage Progress Prompt Injection (`stagePromptInjection`)](#stage-prompt-injection)
 - [🦀 Clawd Care Guide](#clawd-care-guide)
 - [🎒 Requirements](#requirements)
-- [🚀 Quick Start](#quick-start)
-  - [🪟 Windows](#-windows)
-  - [🍎 macOS / 🐧 Linux](#-macos--linux)
-  - [🧑‍💻 Developer Local CLI / Manual Clone](#-developer-local-cli--manual-clone)
+- [🚀 Quick Start (Zero-Dependency One-Line Install)](#quick-start)
 - [⚙️ Configuration (`config.json`)](#configuration)
 - [🗂️ Project Structure](#project-structure)
 - [🧪 Development, Testing & Building](#dev-test-build)
@@ -57,106 +60,135 @@ Powered by live injection over Antigravity's built-in **Chrome DevTools Protocol
 ---
 
 <a id="core-features"></a>
+<a id="version-highlights"></a>
 ## ✨ Core Features
 
-### 🌌 1. Studio Home, Liquid Glass & Breathing ASCII Ripple Sea
-- **Native Identity & Theme Palettes**: Keeps Antigravity's native arch logo at the top of the home view (with `accent` / `foreground` ink toggle), horizontally aligned with the greeting; includes `obsidian`, `claude`, `nord`, `catppuccin`, `rosepine`, `tokyo`, `dracula`, `emerald`, `custom` (8-token studio), and `host` palettes, automatically adapting to dark and light themes 🎨.
-- **Liquid Glass & Compact Chat (`glassEffect` / `compactChatLayout`)**: Adds subtle frosted glass translucency to popovers, cards, composer pills, and menus; `compactChatLayout` tightens chat bubbles, tool cards, and header spacing so more content fits on screen.
-- **Live ASCII Matrix Ripple Field (`homeRipple`)**: Renders a 2D monospace alphanumeric wave grid with drifting cloud ambiance on the home screen; clicking empty space drops a pebble into the character sea and triggers a damped water-ripple animation `~(˘▾˘~)`.
-- **Coding Usage Dashboard (`Overview` / `Models` · `All` / `30 Days` / `7 Days`)**: Aggregates local cached conversations loaded by the client while excluding subagent double-counts, displaying 6 core metrics (sessions, messages, total tokens, active days, peak hour, top model), a `26×7` contribution heatmap, 30d/7d stacked model bars, and **60+ classic book token equivalents** — quietly telling you how many copies of *Alice's Adventures in Wonderland* or *Harry Potter* your coding today equals 📖✨.
+<a id="apple-design--theme-workshop"></a>
+###  1. Apple Design Theme, Standalone Fluid Physics & Theme Workshop
 
-### ⌨️ 2. Minimalist Composer, Smooth Caret & Polished Sidebar
-- **Minimalist Composer (`composerRestyle`)**: Restyles workspace and environment pills into sleek `28px` thin-bordered capsules with bottom controls resting cleanly on the canvas, supporting `studio` / `host` placeholder styles (`placeholderStyle`).
-- **Smooth Typing Caret (`smoothCaret`)**: Renders a smoothly interpolated caret animation (`.ag-cs-smooth-caret`) compatible with multiline wrapping and IME composition, automatically skipping layout measurements when unfocused for zero forced synchronous reflow (`Fixes #20`) 🍫.
-- **Sidebar Polish (`sidebarRestyle` / `sidebarCompact`)**: Unifies sidebar row heights and hover highlights with an optional compact spacing mode.
+- **Zero-Restart Dual Design Language (`uiTheme`: `classic` / `apple`)**:
+  - Visual **"UI Theme"** card selector at the top of the Control Room and native **Settings → Appearance**, enabling zero-restart switching between **Classic Studio** and full **Apple Design** while preserving your Classic palette on round-trip switches.
+  - **6 macOS System Accents (`appleAccent`)**: Blue (`blue`), Purple (`purple`), Pink (`pink`), Orange (`orange`), Green (`green`), and Graphite (`graphite`), automatically adapting to host light and dark modes.
+- **Standalone `appleFluid` Fluid Physics Toggle (`v5.0.1`)**:
+  - Independently enable or disable Apple Design's **WWDC fluid spring physics, layered frosted glass materials, optical typography, and scroll depth shadows** across all Classic / Claude / Nord / Custom palettes (Control Room `#sw-apple-fluid` synced with native Appearance settings; automatically enabled in Apple Design mode).
+  - **1D Damped Spring & Gesture Engine (`features/apple-fluid.js`, `sidecars/panel/ui/apple-fluid.js`)**: Implements an interruptible velocity-preserving spring solver (`Spring1D`), exponential decay momentum projection (`projectMomentum`), and rubber-band boundary damping (`rubberband`), powering draggable spring segmented slider thumbs, 10px hysteresis press compression, origin-anchored popover blur-reveal animations, and scroll depth shadows.
+  - Full accessibility support for `prefers-reduced-motion`, `prefers-reduced-transparency`, and `prefers-contrast: more`.
+- **Classic Studio 8 Dual-Mode Presets + 8-Token Theme Workshop**:
+  - **8 Curated Dark/Light Presets (`palette`)**: `obsidian`, `claude`, `nord`, `catppuccin`, `rosepine`, `tokyo`, `dracula`, and `emerald`, plus `host` (follow host) and `custom`.
+  - **Live Theme Workshop (`customTheme`)**: Customize 8 core tokens (`accent`, `canvas`, `sidebar`, `composer`, `bubble`, `fg`, `mutedFg`, `border` with strict `#RRGGBB` validation), automatically deriving 40+ host/Onyx/VS Code CSS variables, home ASCII ripple colors, and 4 reasoning effort gradients.
 
-### 🎚️ 3. Three-Style Interactive Effort Slider (`effortSliderStyle`)
-Click the reasoning effort badge next to the model name (`Low` / `Medium` / `High` / `XHigh` / `Max`, accurately matching context window suffixes like `200k` / `1M` and preserving the host `Extra` tag) to open a visual reasoning slider:
-- **Claude Code (`claude`)**: 5-row dynamic matrix noise dot grid, glowing vertical capsule slider, and `effortAccent` blue-violet gradient.
-- **ChatGPT Codex (`chatgpt`)**: Blue-to-violet gradient progress bar, high-tier nebula sweep, starfield particles, and tactile detents ✨.
-- **Liang Wufeng (`liangwufeng`)**: Built-in 31-frame 320×320 WebP cutout portrait backdrop with three render modes: `performanceBackdrop` (`card` / `page` / `off`).
+<a id="typography-studio"></a>
+### 🔤 2. Global Typography & 6-Level Font Weight Studio
 
-### 📊 4. Token HUD & Corner Remaining-Capacity Ring
-- **Corner Usage Ring (`ringMode` / `quotaCycleMode`) & Low-Balance Alerts**: Switch between **current context remaining (`context`)** and **model quota remaining (`quota`)**, with `quotaCycleMode` (`auto` / `5h` / `weekly`). Color-coded thresholds (🔵 `>30%` healthy · 🟡 `≤30%` low · 🔴 `≤10%` critical); when context remaining drops to **`≤20%` (yellow warning)** or **`≤10%` (red alert)**, click the banner or `/compact` to insert `/compact` into the active conversation.
-- **Per-Turn Token Badges (`turnBadges`)**: Displays `#T{n}` model name, total context & turn delta, output/thinking tokens, tool call count, subagent summary, decode speed (`tok/s`), and cache hit rate beneath each AI turn.
-- **4-Tab Deep Telemetry Popover**: Context breakdown, conversation turns, tool & subagent stats, and model quota pool remaining percentages (with 5h / weekly reset countdowns when provided by the client ⏳).
-- **Optional Surround HUD**: Five collapsible toggles (`hudTopBar`, `hudBottomBar`, `hudRimProgress` with `hudRimSource`: `auto` / `context` / `quota`, `hudFooterChip`, `hudCompact`), all off by default.
+- **Cross-Window / Sidecar / Control Room Font Engine (`features/font-engine.js`)**:
+  - **7 Cross-Platform Presets + Local Font Name + Local Import (`fontPreset`)**: `default`, `system`, `pingfang` (PingFang / SF Pro), `noto-sans`, `lxgw` (LXGW WenKai), `harmony` (HarmonyOS Sans), `serif`, `custom-name` (sanitized local family name), and `imported` (local font file).
+  - **6-Level Hierarchical Font Weight (`fontWeight`)**: `thin` (200), `light` (300), `normal` (400), `medium` (500), `semibold` (600), and `bold` (700), automatically mapping a 4-tier weight ladder and variable-font `wght` axis with anti-aliased smoothing at light weights, while **strictly protecting code, monospace, and icon fonts**.
+- **Local Custom Font Server & Persistence (`font-server.js`, `sidecars/panel/lib/font-store.mjs`)**:
+  - Click, drag-and-drop (512KB chunked upload up to 32MB), or paste a local path in the Control Room to import `.ttf` / `.otf` / `.woff2` / `.woff` fonts with extension + magic-byte validation and pure-Node SFNT/WOFF2 metadata parsing (`fvar` variable axis detection).
+  - Loaded via the `FontFace` API over loopback HTTP with CDP chunked fallback (immune to `font-src` CSP); stored in `fonts/` and preserved across upgrades.
 
-### 🦀 5. Pixel Crab Companion `Clawd` (`mascot`)
-- A lively pixel crab `Clawd` (with **19 dual-layer sprite animations**) perches on the top-right corner of the composer, reacting to `idle`, `thinking`, `typing`, `error`, `sleeping`, `waking`, and more — or pulling out a tiny laptop to slack off and waving at you 👋.
-- **Always Polite**: Automatically adjusts spacing or ducks away when queued messages, `/` command menus, or question cards appear above the composer so send/edit/delete buttons are never blocked.
+<a id="dynamic-wallpapers--studio-home"></a>
+### 🎬 3. Local Video/Image Dynamic Wallpapers, Studio Home & Sidebar Polish
 
-### 🌐 6. 5-Language Global i18n & Dual-Entry Real-Time Sync
-- **5-Language Global Localization (`language`)**: Live switching across **简体中文 (`zh-CN`) / 繁體中文 (`zh-TW`) / 粵語 (`yue`) / English (`en`) / 日本語 (`ja`)**, covering the main Antigravity UI, Plan / Orchestrator views, plugin panels, and **Swarm sidebars (`plugin://swarm--` OOPIF)**. Automatically protects code editors, terminals, AI output, diff lines, review comments, and `data-ag-no-i18n` zones, restoring cleanly on removal.
-- **Dual-Entry Real-Time Sync**: Settings live in both **Antigravity native `Settings → Appearance`** and the **right-hand "Control Room" Aux Pane**. Edits from either side are validated, atomically written to `config.json`, and synced both ways via 3-way merge.
+- **Local Dynamic Wallpaper System (`wallpaper-server.js` + `features/wallpaper.js`)**:
+  - Supports `.mp4`, `.webm`, `.gif`, `.webp`, `.png`, `.jpg`/`.jpeg` (up to 128MB) via file picker, 512KB chunked drag-and-drop upload, or local path import; validated by extension + magic bytes and persisted in `plugin_data/agy-claude-style/wallpapers/` without bloating `config.json`.
+  - Switch `wpMode` between `off`, `global` (window-wide with `wpSurfaceAlpha` panel translucency), and `home` (home screen only); tune `wpOpacity`, `wpBlur`, `wpDim`, `wpRate`, `wpPauseBlur` (auto-pause when unfocused/hidden), and **`wpRippleOpacity`** (home ASCII ripple opacity over wallpapers; `0%` unmounts the ripple canvas).
+  - Built-in loopback `127.0.0.1:0` HTTP `206 Partial Content` `Range` media server with 128-bit random token and `vscode-file:` / loopback Range / CDP chunked Blob triple fallback.
+- **Studio Home, Smooth Caret & Left Sidebar Polish**:
+  - **Live ASCII Ripple Field (`homeRipple`)**: 2D monospace alphanumeric wave grid on the home screen that ripples outward when clicked `~(˘▾˘~)`.
+  - **Minimalist Composer (`composerRestyle`) & Smooth Caret (`smoothCaret`)**: `28px` thin-bordered capsule pills and smooth interpolated caret compatible with multiline wrapping and IME composition, skipping layout reads when unfocused (zero forced synchronous reflow).
+  - **Left Sidebar Polish (`features/sidebar-polish.js`)**: Adds `1px` tree guide lines, active-session accent pills with `2.5px` indicators and parent folder highlights; `sidebarFoldEmpty` collapses "No conversations yet" placeholders by default (click to expand); supports `sidebarCompact` and `compactChatLayout`.
 
----
+<a id="effort-slider--token-hud"></a>
+### 🎚️ 4. Three-Style Effort Slider & Token HUD
+
+- **Three-Style Interactive Effort Slider (`effortSliderStyle`)**: Click the reasoning effort badge next to the model name (matching context window suffixes like `200k` / `1M` and preserving `Extra` tags) to open:
+  - **Claude Code (`claude`)**: 5-row dynamic matrix noise grid, glowing vertical capsule slider, and `effortAccent` blue-violet gradient.
+  - **ChatGPT Codex (`chatgpt`)**: Blue-to-violet progress bar, nebula sweep, starfield particles, and tactile detents.
+  - **Liang Wufeng (`liangwufeng`)**: Built-in 31-frame 320×320 WebP cutout portrait with `performanceBackdrop` (`card` / `page` / `off`).
+- **Passive Quota Snapshot & Token HUD**:
+  - **Zero Active Polling**: No active quota RPC polling or credential probing; consumes quota snapshots already loaded by the Antigravity client and aggregates local logs in a background worker (`telemetry-worker.mjs`).
+  - **Corner Usage Ring (`ringMode` / `quotaCycleMode`)**: Toggle between **context remaining (`context`)** and **model quota remaining (`quota`: `auto` / `5h` / `weekly`)**, with one-click `/compact` banners at `≤20%` and `≤10%`.
+  - **Per-Turn Token Badges (`turnBadges`) & 4-Tab Telemetry Popover**: Isolates post-compaction `tokenBreakdown` snapshots by checkpoint boundary; displays context breakdown, turns, tools/subagents, quota pools, and reset countdowns, plus optional `hudTopBar`, `hudBottomBar`, `hudRimProgress` (`hudRimSource`), `hudFooterChip`, and `hudCompact`.
+
+<a id="lifecycle-hooks-guardrails"></a>
+### 🛡️ 5. Zero-Risk Official Lifecycle Hooks & Shadow Checkpoints
+
+Powered by [hooks.json](hooks.json) and [hooks/cockpit-hook.mjs](hooks/cockpit-hook.mjs) — strictly **Fail-Open**, zero external dependencies, and zero active probing:
+- **Loop Breaker (`loopBreakerEnabled` / `loopBreakerThreshold`)**: `PostToolUse` tracks consecutive identical tool errors in the same session and injects a pause/diagnostic hint in `PreInvocation` once the threshold (default `3`) is reached.
+- **Non-Invasive Git Shadow Checkpoints (`gitShadowCheckpoint`)**: Creates deduplicated dangling tree snapshots via `git stash create` before turns **without polluting `git status` or `refs/stash`**, viewable read-only via `git show --stat` in the Dashboard.
+- **Test Red-to-Green Detection & 0-Token Inline Status (`hookInlineStatus`)**: Detects failing tests turning green and celebrates with Clawd.
+
+<a id="i18n--online-upgrade"></a>
+### 🌐 6. 5-Language i18n, Translation Protection & Online Hot Upgrade
+
+- **5-Language Global Localization (`language`)**: Live switching across **简体中文 (`zh-CN`) / 繁體中文 (`zh-TW`) / 粵語 (`yue`) / English (`en`) / 日本語 (`ja`)**, covering the main UI, Plan / Orchestrator views, all 3 Control Room tabs, and **Swarm sidebars (`plugin://swarm--` OOPIF)**.
+- **AI Output & Diff Protection (`i18n-core.js`)**: Protects streaming thinking blocks (`.cursor-edit`), `[data-markdown-root]`, Shiki diff lines (`.code-line`, `[data-diff-type]`), code editors, terminals, and review comments from accidental translation while translating nested UI buttons; restores cleanly on removal.
+- **In-Plugin Update Checker & Hot-Reload Upgrade (`sidecars/panel/lib/updater.mjs`)**:
+  - Check and install updates from the Control Room header, native Appearance settings, or CLI (`npm run check-update` / `npm run update`) with a 6-hour silent cache (`autoCheckUpdate`) and 4.5s multi-source racing (TUN & proxy friendly).
+  - Pure-Node PKZIP extraction (CRC32 / Zip-Slip / zip-bomb protection) preserving `config.json`, `wallpapers/`, and `fonts/`, with safe Windows in-place write fallback when directory handles are locked.
 
 <a id="powertools-control-room"></a>
-### 🧰 7. Powertools Suite & 3-Tab Control Room (`v2.2.0`)
+### 🧰 7. Powertools Suite & 3-Tab Control Room
 
-Modular productivity enhancements (`features/*.js`) and a native Aux Pane Control Room (`sidecars/panel/`):
-
-- **⏳ Time-Travel Rewind (`rewindPanel` / `doubleEscRewind`)**: Double-tap `Esc` in the composer or click any message's native `Undo` button to open the "**Conversation + Code / Conversation Only / Code Only / Cancel**" picker (`undoConfirmMode`: `picker` / `auto-conversation` / `auto-both`), with async diff previews and lossless Lexical editor restoration (preserving newlines, indentation, and file mentions).
-- **🌿 Branch & In-Place Edit (`branchSession` / `messageEdit`)**:
-  - **Fork conversation** from any assistant reply (`forkConversation`) while keeping the workspace intact;
-  - Double-click or click Edit on any historical user message to **edit in place and resend**, automatically rewinding the trajectory to that step.
-- **📎 File Link Context Menu (`fileContextMenu`)**: Click file/path references in chat to open locally, reveal in Finder/Explorer, copy full path, open in detected external editors/terminals (with `:line:col` jump args), or insert as `@mention`, with UNC path and Windows `.cmd` metacharacter guards.
-- **📋 Task Progress Floating Card (`taskProgressCard`)**: Summarizes tool steps, Markdown `- [x]` checklist completion, retry reasons (EOF / timeout / rate-limit / upstream busy / region), and live elapsed timer, draggable or dockable at the top.
-- **📌 Extensions Dock (`headerExtensionsBar` / `sidebarExtensionsSection`)**: Pin favorite extension sidebars to the top header or left sidebar.
-- **🔔 Background Unread Badge (`windowUnreadTitle`) & Hide on Close (`hideOnClose`)**: Updates window title badge when background conversations await approval or finish; optionally minimizes to background on window close.
-- **📂 Stage Collapse & Progress Updates (`stageCollapse` & `stagePromptInjection`)**: Collapses intermediate tool/stage groups in long runs; prompt injection is strictly decoupled and opt-in (see below).
-- **🎛️ 3-Tab Control Room (`sidecars/panel/`)**:
-  - **Dashboard**: Local + SSH remote JSONL telemetry, 53-week heatmap, cache drop anomaly detection, model health timeline, TTFT / Streaming TPS breakdown, LiteLLM reference pricing sync, client quota snapshot, and Cockpit Guardrails / Git Shadow Snapshots.
-  - **Control**: One-stop visual studio for themes, wallpapers, HUD, Powertools, 3 scene presets (`Focus` / `Cockpit` / `Studio`), and proxy settings.
-  - **Remote & Proxy**: SSH workstation history aggregation (`~/.ssh/config` discovery) and standalone non-TUN Windows proxy configuration with cold-start alerts.
+- **3 Control Room Scenario Presets**: One-click switching between `🎯 Focus`, `🎛 Cockpit`, and `✨ Studio`, plus two-step **`↺ Reset to Defaults`** and direct jump buttons from native **Settings → Appearance** to the Control Room.
+- **Productivity Suite (`features/*.js`)**:
+  - **⏳ Time-Travel Rewind (`rewindPanel` / `doubleEscRewind`)**: Double-tap `Esc` or click native `Undo` for "**Conversation + Code / Conversation Only / Code Only / Cancel**" (`undoConfirmMode`: `picker` / `auto-conversation` / `auto-both`) with async diff preview and lossless Lexical restoration.
+  - **🌿 Session Branching & Inline Edit (`branchSession` / `messageEdit`)**: Fork from any assistant reply (`forkConversation` keeping the workspace) or double-click user messages to edit and resend in place.
+  - **📎 File Link Context Menu (`fileContextMenu`)**: Open locally, reveal in Finder/Explorer, copy path, open in external editor/terminal with `:line:col`, or insert `@mention` (blocks UNC paths and dangerous `.cmd` characters).
+  - **📋 Floating Task Progress Card (`taskProgressCard`)**: Aggregates tool steps, `- [x]` checklists, retry reasons, and live wait timers; draggable or dockable.
+  - **📌 Extensions Dock (`headerExtensionsBar` / `sidebarExtensionsSection`)**, **🔔 Unread Title Badge (`windowUnreadTitle`)**, **🫥 Hide on Close (`hideOnClose`)**, and **📂 Stage Auto-Collapse (`stageCollapse` / `stagePromptInjection`)**.
+- **3-Tab Control Room (`sidecars/panel/`)**:
+  - **Dashboard**: Background-thread JSONL telemetry, 53-week heatmap, Prompt Cache heat & TTL, cache-drop anomaly detection, model health timeline, TTFT / Streaming TPS split, 60+ classic book equivalents, LiteLLM pricing sync, Git shadow checkpoint summaries, and 5h/weekly quota tracking.
+  - **Control**: Unified tuning for themes, fonts, wallpapers, HUD, Powertools, Hooks guardrails, presets, and the built-in **Clawd Co-Pilot Stage & 48px Bug-Catcher mini-game**.
+  - **Remote & Proxy**: SSH multi-host discovery (`~/.ssh/config`) for remote `.jsonl` telemetry, plus standalone non-TUN process proxy and cold-start alerts.
 
 <a id="stage-prompt-injection"></a>
 > [!WARNING]
-> **Transparency Notice: Stage Progress Prompt Injection (`stagePromptInjection`)**
+> **Transparency Note: Stage Progress Prompt Injection (`stagePromptInjection`)**
 >
-> To pair with **Stage Collapse (`stageCollapse`)**, the plugin includes an optional `agy_cs_stage_updates` system prompt appendage. **Since `v2.2.0`, UI collapsing and prompt injection are strictly decoupled:**
-> - **`stageCollapse` (default `true`)**: Purely frontend rendering — displays stage logs inline and collapses completed groups without modifying any prompt sent to the model.
-> - **`stagePromptInjection` (default `false`)**: Only when **explicitly enabled** does the plugin hook the send pipeline (`noToolExplanation`/`noToolSummary = false`) and append the following instruction to `CascadeConfig.plannerConfig.promptSectionCustomizationConfig.appendPromptSections` (titled `agy_cs_stage_updates`):
+> To pair with **Stage Auto-Collapse (`stageCollapse`)** so the model emits structured intermediate updates during long tasks, the plugin includes an optional `agy_cs_stage_updates` system prompt appendage. **UI collapse and prompt injection are strictly decoupled:**
+> - **`stageCollapse` (default `true`)**: Purely frontend rendering — renders stage logs inline and collapses tool/stage groups when a turn finishes, **without modifying any prompt sent to the model**.
+> - **`stagePromptInjection` (default `false`)**: Only when **explicitly enabled** does the plugin hook Antigravity's send pipeline to set `noToolExplanation`/`noToolSummary` to `false` and append the following `agy_cs_stage_updates` section to `CascadeConfig.plannerConfig.promptSectionCustomizationConfig.appendPromptSections`:
 >   ```text
 >   During this task, communicate brief visible progress updates in the user-facing response alongside tool calls. Before the first substantial tool action, write one concise sentence explaining the immediate next action and its purpose. After a meaningful finding, change of direction, or a few execution steps, write one or two concise sentences stating the result and next action. These are intermediate updates, not final answers: continue executing the task after each update. Do not narrate every command. Do not put updates only in private thinking, tool summaries, task artifacts, or notify_user. Use the user language. Never invent progress or expose private reasoning.
 >   ```
-> - **Token & Cache Note**: Enabling this adds ~100 words to input context and brief progress text to output; keep it disabled by default for zero extra token overhead, or toggle anytime in **Settings → Appearance** or the **Control Room**.
+> - **Token & Cache Note**: Appending ~100 words slightly increases input context and intermediate output tokens; leave it off by default for zero extra token overhead, or toggle it anytime in **Settings → Appearance** or the **Control Room**.
 
 ---
 
 <a id="clawd-care-guide"></a>
 ## 🦀 Clawd Care Guide
 
-Clawd is a dual-layer pixel companion driven by [crab-assets.js](crab-assets.js) and [mascot-core.js](mascot-core.js), living on the top-right corner of your composer 🏡:
+Clawd is a dual-layer pixel companion driven by [crab-assets.js](crab-assets.js), [mascot-core.js](mascot-core.js), and [pet-eggs.js](pet-eggs.js), perched on the top-right corner of your composer 🏡:
 
 <div align="center">
   <img src="assets/clawd-moods.svg" alt="Clawd 5 Iconic Pixel Moods" width="880" />
 </div>
 
-### 🎮 How to Interact with Clawd (All 19 Animations & Zero-Risk Easter Eggs)
+### 🎮 How to Interact with Clawd (19 Animations & Zero-Risk Easter Eggs)
 
 > [!TIP]
-> **Works Even Without CDP**: Even with the CDP debug port disabled, the top of the native "Claude Style" Control Room includes the **Clawd Co-Pilot Stage + Cockpit Vitals Bar + 48px Bug-Catcher Mini-Game**, 100% driven by local signals with **zero upstream requests and zero model token usage**.
+> **Works Without CDP Too**: Even with CDP disabled, the Control Room header includes the **Clawd Co-Pilot Stage + Cockpit Vital Bar + 48px Bug-Catcher Mini-Game** — 100% driven by local signals with **zero extra upstream requests and zero model tokens**.
 
 | Interaction / Easter Egg | How to Trigger | Clawd's Reaction |
 | --- | --- | --- |
-| 👉 **Poke & Tickle** | Click left/right body / **4 clicks** within `450ms` / **10 pokes** in 5s | `poke-left`/`poke-right` turn → `tickle` laugh → "Claw Warning" grumpy mode (pet head or feed iced americano to make up!) |
-| 💆 **Head Petting** | Sweep mouse left-right over Clawd's head ≥ 3 times without clicking | Purrs happily + floating pixel hearts `♥`, building local affinity |
-| 🤏 **Drag & Perch** | Hold left-click and drag Clawd along the composer top edge | Tilts with drag velocity (`drag`) and perches at the new spot (right-click `↺` to reset) |
-| ☕ **Snacks & Context Menu** | Right-click Clawd on the composer or use Control Room buttons | ☕ Iced Americano (10m `1.25×` energy boost) / 🍪 Cache Cookie (high-context `/compact` hint) / 🐟 Fish Treat / 🦆 Rubber Duck / 🎵 Lo-Fi Music |
-| 🕹️ **Konami Disco** | Type `↑ ↑ ↓ ↓ ← → ← → B A` when not typing in an input | 8s 8-bit neon disco mode + unlocks hidden accessory "🕶️ Konami Neon Visor" |
-| 🛡️ **Cockpit Hook Link** | Official `hooks.json` guardrails & local read-only telemetry | `building` / `conducting` / `compacting` / `notification` / test red-to-green confetti 🎉 / cache cooling alert 🧊 |
-| 📅 **Dev Culture & Holidays** | Local draft keywords / system clock / home ripple | Sweats on risky commands (`git push --force` / `rm -rf`) · Friday 16:00+ deploy meme · Late-night sleep cap 🌙 · 90m stretch reminder 💧 · 1024/CNY/Halloween/Christmas hats · April Fools upside-down walk · Home wave surfing 🌊 · 48px Bug-Catcher mini-game |
-| 👒 **Zero-Grind SVG Wardrobe** | Automatically unlocked by healthy engineering habits | 🎓 Scholar Hat · 🎻 Swarm Bowtie · 🛡️ Breaker Shield · 🧹 Tidy Headband · 🌙 Night Moon Cap · 👑 Green Streak Crown · 🦆 Duck Buddy · 🕶️ Neon Visor, with 5 languages × 3 personalities (Cozy / Tsundere / Zen) |
+| 👉 **Poke & Tickle** | Click left/right side / **4 clicks** within `450ms` / **10 pokes** in 5s | `poke-left`/`poke-right` → `tickle` laugh → "Pinch Warning" grump (pat head or feed iced americano to make up!) |
+| 💆 **Head Pat** | Sweep cursor left-right over Clawd's head ≥ 3 times without clicking | Purrs with floating pixel hearts `♥`, building local affinity |
+| 🤏 **Drag & Relocate** | Hold left button and drag Clawd along the composer top edge | Tilts with drag inertia (`drag`) and settles at the new spot (right-click `↺` to reset) |
+| ☕ **Feed & Quick Menu** | Right-click Clawd or use Control Room quick buttons | ☕ Iced Americano (10-min `1.25×` boost) / 🍪 Cache Cookie (`/compact` reminder) / 🐟 Fish Treat / 🦆 Rubber Duck / 🎵 Lo-Fi Music |
+| 🕹️ **Konami Disco** | Outside text inputs, press `↑ ↑ ↓ ↓ ← → ← → B A` | 8s 8-bit neon disco mode + unlocks hidden accessory "🕶️ Konami Neon Shades" |
+| 🛡️ **Cockpit Hook Sync** | Official `hooks.json` guardrails & local read-only telemetry | `building` / `conducting` / `compacting` / `notification` / test red-to-green confetti 🎉 / cache cooling alert 🧊 |
+| 📅 **Dev Culture & Holidays** | Local draft keywords / system clock / home ripple | Sweats on dangerous commands (`git push --force` / `rm -rf`) · Friday 16:00+ deploy meme · Late-night sleep cap 🌙 · 90m stretch reminder 💧 · 1024/Lunar New Year/Halloween/Christmas hats · April Fools upside-down · Home ripple surfing 🌊 · 48px Bug-Catcher game |
+| 👒 **Zero-Grind SVG Wardrobe** | Unlocked by healthy engineering habits (never induces token burn) | 🎓 Scholar Hat · 🎻 Swarm Bowtie · 🛡️ Breaker Badge · 🧹 Tidy Sash · 🌙 Nightcap · 👑 Green-Streak Crown · 🦆 Rubber Duck · 🕶️ Neon Shades, with **5 languages × 3 personalities** (`cozy` / `tsundere` / `zen`) |
 
 <details>
-<summary>🎀 <b>Expand to view all 19 dual-layer Clawd sprite animations</b></summary>
+<summary>🎀 <b>Click to expand: All 19 Dual-Layer Sprite Animations</b></summary>
 
-- **Idle & Random**: `idle` (breathing), `idle-look` (looking around), `idle-wave` (waving), `idle-laptop` (typing on mini laptop)
-- **Hard at Work**: `thinking` (thinking bubbles), `typing` (fast typing), `building` (hammering), `compacting` (packing context), `music` (listening with headphones), `conducting` (waving baton)
-- **Moods & Sleep**: `happy` (confetti hop), `notification` (new alert), `error` (oops error), `sleeping` (`Zzz` nap), `waking` (waking stretch)
-- **Player Interactions**: `poke-left`, `poke-right`, `tickle`, `drag`
+- **Idle & Ambient**: `idle`, `idle-look`, `idle-wave`, `idle-laptop`
+- **Working**: `thinking`, `typing`, `building`, `compacting`, `music`, `conducting`
+- **Moods & Sleep**: `happy`, `notification`, `error`, `sleeping`, `waking`
+- **Interactions**: `poke-left`, `poke-right`, `tickle`, `drag`
 
 </details>
 
@@ -165,62 +197,70 @@ Clawd is a dual-layer pixel companion driven by [crab-assets.js](crab-assets.js)
 <a id="requirements"></a>
 ## 🎒 Requirements
 
-- **Google Antigravity Desktop**: When the native plugin is enabled, the host automatically connects to Antigravity's built-in **CDP debug port** (reading `Antigravity/DevToolsActivePort` or explicit `AG_CDP_PORT`):
+- **Google Antigravity Desktop**: Once enabled, the native plugin host connects internally to Antigravity's built-in **CDP debug port** (reading `Antigravity/DevToolsActivePort`, or via explicit `AG_CDP_PORT`):
   - Windows: `%APPDATA%\Antigravity\DevToolsActivePort`
   - macOS: `~/Library/Application Support/Antigravity/DevToolsActivePort`
   - Linux: `${XDG_CONFIG_HOME:-~/.config}/Antigravity/DevToolsActivePort`
 
 > [!IMPORTANT]
-> **Enabling CDP on Antigravity 2.33.0+**
-> - Antigravity disables CDP by default. Once current tasks finish and edits are saved, confirm restart from the Claude Style Control Room, or launch Antigravity with `--remote-debugging-port=0`.
-> - `autoRelaunchWithCdp` is off by default. Even when enabled, the plugin only auto-relaunches when local state confirms no tasks are active.
+> **Enabling CDP in Antigravity 2.33.0+**
+> - Antigravity disables CDP by default. Once your current task finishes and edits are saved, confirm the relaunch prompt in the Claude Style Control Room or launch with debug flags manually.
+> - `autoRelaunchWithCdp` defaults to `false`. When enabled, the plugin only relaunches automatically when local state confirms no task is running.
 
 > [!TIP]
 > **Windows Non-TUN / Process-Level Proxy Tips** (zero impact on TUN or direct users):
-> - **Option A (Recommended · Built-in Standalone Proxy)**: Enable "Standalone Proxy" in the Control Room; the plugin injects `--proxy-server`, `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY`, `GODEBUG=http2client=0`, and `NODE_USE_ENV_PROXY=1` on relaunch.
+> - **Option A (Recommended · Built-in Control Room Proxy)**: Enable "Standalone Proxy" in the Control Room; relaunches automatically inject `--proxy-server`, `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY`, `GODEBUG=http2client=0`, and `NODE_USE_ENV_PROXY=1`.
 > - **Option B (External Proxy Launcher, e.g. `antigravity-proxy-fix` / `Antigravity-Proxy.cmd`)**:
->   - Add `set NODE_USE_ENV_PROXY=1` and `set NO_PROXY=localhost,127.0.0.1,::1` and forward `%*` to `Antigravity.exe` so `--remote-debugging-port=0` passes through;
->   - Or set `AGY_CLAUDE_STYLE_LAUNCH_CMD` to your launcher path (`.exe` / `.cmd` / `.bat` / `.ps1`).
-- **Zero External Node.js Runtime Needed (Desktop Plugin Users)**: After installation, the Control Room (`sidecars/panel/main.mjs`) and CDP injector run inside Antigravity Desktop's built-in Electron Node runtime — **no external Node.js or Git required**, and no persistent background watcher.
-- **Node.js >= 22** (only needed for running automated tests, developer CLI, or building release archives): Zero third-party npm dependencies; uses Node's built-in `fetch`, `WebSocket`, and `node:test`.
+>   - Add `set NODE_USE_ENV_PROXY=1` and `set NO_PROXY=localhost,127.0.0.1,::1`, and pass `%*` to `Antigravity.exe` to forward `--remote-debugging-port=0`;
+>   - Set `AGY_CLAUDE_STYLE_LAUNCH_CMD` to your custom launcher path (`.exe` / `.cmd` / `.bat` / `.ps1`) if you want CDP relaunches to always go through it.
+- **Zero External Node.js Dependency (Desktop Users)**: The Control Room (`sidecars/panel/main.mjs`) and internal CDP injector run on Antigravity Desktop's bundled Electron Node runtime — **no external Node.js, Git, or background watcher daemon required**.
+- **Node.js >= 22** (only for running tests, local developer CLI, or packaging): Zero third-party npm dependencies; uses Node's built-in `fetch`, `WebSocket`, and `node:test`.
 
 ---
 
 <a id="quick-start"></a>
 ## 🚀 Quick Start
 
-Install or upgrade with a single command (automatically fetches the official Release, verifies `SHA256SUMS.txt`, and preserves your `config.json` and `wallpapers/`). Restart Antigravity after installing or uninstalling.
+Install or upgrade with a single command (downloads from official GitHub Releases, verifies `SHA256SUMS.txt`, and preserves `config.json`, `wallpapers/`, and `fonts/`). Restart Antigravity after installing or uninstalling.
 
 ### 🪟 Windows (PowerShell)
 
-```powershell
-# Install / Upgrade
-irm https://github.com/0DNANCY/agy-claude-style/releases/latest/download/install.ps1 | iex
+**Install / Upgrade**
 
-# Uninstall
+```powershell
+irm https://github.com/0DNANCY/agy-claude-style/releases/latest/download/install.ps1 | iex
+```
+
+**Uninstall**
+
+```powershell
 & ([scriptblock]::Create((irm https://github.com/0DNANCY/agy-claude-style/releases/latest/download/install.ps1))) -Uninstall
 ```
 
 ### 🍎 macOS / 🐧 Linux (Bash)
 
-```bash
-# Install / Upgrade
-curl -fsSL https://github.com/0DNANCY/agy-claude-style/releases/latest/download/install.sh | bash
+**Install / Upgrade**
 
-# Uninstall
+```bash
+curl -fsSL https://github.com/0DNANCY/agy-claude-style/releases/latest/download/install.sh | bash
+```
+
+**Uninstall**
+
+```bash
 curl -fsSL https://github.com/0DNANCY/agy-claude-style/releases/latest/download/install.sh | bash -s -- --uninstall
 ```
 
 > [!NOTE]
-> **Why the one-liner remains secure:**
-> - **Immutable Release Source**: Fetches directly from official GitHub Release assets rather than the mutable `main` branch.
-> - **Truncated-Stream Guard**: `install.sh` wraps all execution inside `main "$@"` on the final line, so an interrupted download will not partially execute.
-> - **Automatic SHA-256 & Manifest Verification**: Enforces HTTPS/TLS 1.2+, verifies `SHA256SUMS.txt` and `plugin.json`, blocks Zip-Slip / symlinks / oversized archives, and swaps directories atomically.
+> **Why is the one-liner safe?**
+> - **Immutable Release Source**: Fetches directly from official GitHub Releases rather than a mutable branch.
+> - **Stream-Truncation Guard**: `install.sh` wraps all logic inside `main "$@"` on the final line so a partial download never half-executes.
+> - **Automatic SHA-256 & Manifest Verification**: Enforces HTTPS/TLS 1.2+, verifies `SHA256SUMS.txt`, validates `plugin.json`, blocks Zip-Slip / symlinks / oversized archives, and swaps directories atomically.
 
 <details>
 <summary>🔐 <b>Offline Install / Manual SHA-256 Verification</b></summary>
 
-For offline environments or manual inspection before running, download `agy-claude-style-vX.Y.Z.zip`, `install.sh` / `install.ps1`, and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/0DNANCY/agy-claude-style/releases), verify checksums, and run:
+Download `agy-claude-style-vX.Y.Z.zip`, `install.sh` / `install.ps1`, and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/0DNANCY/agy-claude-style/releases), verify hashes, and run:
 
 ```powershell
 # Windows
@@ -236,103 +276,121 @@ bash install.sh --archive ./agy-claude-style-vX.Y.Z.zip
 
 </details>
 
-On macOS/Linux, the installer requires Bash plus JSON parsing (Python 3 or Node.js) and ZIP extraction (`unzip` or Python 3).
-
----
+macOS / Linux installation requires Bash, Python 3 or Node.js for JSON parsing, and `unzip` or Python 3 for ZIP extraction.
 
 ### 🧑‍💻 Developer Local CLI / Manual Clone
 
 ```bash
 git clone https://github.com/0DNANCY/agy-claude-style.git
 cd agy-claude-style
-npm run setup      # Deploy and enable native plugin (npm run status / npm run uninstall)
+npm run setup      # Deploy & enable native plugin (status / check-update / update / uninstall)
 ```
 
-- Control Room manifest: [sidecars/panel/sidecar.json](sidecars/panel/sidecar.json) (Aux Pane, random localhost port, Fail-Closed Host & Origin checks)
-- MCP lifecycle host: [plugin/mcp-host.js](plugin/mcp-host.js) (0 tools, 0 context tokens, shares `.watch.pid` lock with Control Room)
+- Control Room manifest: [sidecars/panel/sidecar.json](sidecars/panel/sidecar.json) (Aux Pane on a random loopback port with Fail-Closed Host/Origin checks)
+- MCP lifecycle host: [plugin/mcp-host.js](plugin/mcp-host.js) (0 tools, 0 context tokens, shares `.watch.pid` lock with the Control Room)
 
 ---
 
 <a id="configuration"></a>
 ## ⚙️ Configuration (`config.json`)
 
-All settings can be adjusted live in **Settings → Appearance** or the **Control Room** tab with two-way sync, or edited directly in `config.json` (triggering `<2KB` config hot-refresh). See `DEFAULT_CONFIG` in [cdp.js](cdp.js) and [config.example.json](config.example.json).
+All settings can be edited visually in **Settings → Appearance** or the **Control Room** tab with bidirectional sync, or directly in `config.json` (triggers `<2KB` lightweight hot reload). Full defaults live in `DEFAULT_CONFIG` in [cdp.js](cdp.js) and [config.example.json](config.example.json).
 
-### 🎨 Visual, Home, HUD & Reasoning Settings
+### 🎨 Themes, Apple Design, Typography & Wallpapers
 
 | Key | Type / Values | Default | Description |
 | --- | --- | --- | --- |
 | `language` | `'zh-CN'` \| `'zh-TW'` \| `'yue'` \| `'en'` \| `'ja'` | `'zh-CN'` | 🌐 Global UI & Control Room language |
-| `palette` | `'obsidian'` \| `'claude'` \| `'nord'` \| `'catppuccin'` \| `'rosepine'` \| `'tokyo'` \| `'dracula'` \| `'emerald'` \| `'custom'` \| `'host'` | `'obsidian'` | 🎨 Color theme preset, custom studio palette, or follow host |
-| `customTheme` | `object` (`{ base, mode, accent, canvas, sidebar, composer, bubble, fg, mutedFg, border }`) | `{}` | 🖌️ Custom palette tokens (`#RRGGBB` hex only) |
-| `glassEffect` | `boolean` | `true` | 🫧 Frosted liquid glass effect on popovers, cards, and menus |
-| `wpMode` | `'off'` \| `'global'` \| `'home'` | `'off'` | 🎬 Dynamic wallpaper scope |
-| `wpFile` | `string` | `''` | 🖼️ Selected local wallpaper filename (`plugin_data/agy-claude-style/wallpapers/`) |
+| `uiTheme` | `'classic'` \| `'apple'` | `'classic'` |  Global design language (Classic Studio / full Apple Design) |
+| `appleAccent` | `'blue'` \| `'purple'` \| `'pink'` \| `'orange'` \| `'green'` \| `'graphite'` | `'blue'` | 🎨 6 macOS system accents for Apple Design mode |
+| `appleFluid` | `boolean` | `false` | 🫧 Enable WWDC fluid spring physics, layered frosted glass, and scroll depth shadows on Classic Studio palettes (always on in Apple mode) |
+| `palette` | `'obsidian'` \| `'claude'` \| `'nord'` \| `'catppuccin'` \| `'rosepine'` \| `'tokyo'` \| `'dracula'` \| `'emerald'` \| `'custom'` \| `'host'` | `'obsidian'` | 🎨 Classic Studio color palette (8 dual-mode presets / custom / follow host) |
+| `customTheme` | `object` (`{ base, mode, accent, canvas, sidebar, composer, bubble, fg, mutedFg, border }`) | `{}` | 🖌️ Custom palette tokens (`#RRGGBB` hex only, auto-derives full variable set) |
+| `fontPreset` | `'default'` \| `'system'` \| `'pingfang'` \| `'noto-sans'` \| `'lxgw'` \| `'harmony'` \| `'serif'` \| `'custom-name'` \| `'imported'` | `'default'` | 🔤 Global UI font preset (7 cross-platform presets, local family name, or imported file) |
+| `fontCustomName` | `string` | `''` | ✏️ Local font family name when `fontPreset = 'custom-name'` |
+| `fontFile` | `string` | `''` | 📁 Imported font filename in `plugin_data/agy-claude-style/fonts/` |
+| `fontWeight` | `'thin'` \| `'light'` \| `'normal'` \| `'medium'` \| `'semibold'` \| `'bold'` | `'normal'` | ⚖️ 6-level hierarchical font weight (200–700; protects code/icon fonts) |
+| `glassEffect` | `boolean` | `true` | 🫧 Liquid glass translucency for popovers, cards, composer pills, and menus |
+| `wpMode` | `'off'` \| `'global'` \| `'home'` | `'off'` | 🎬 Dynamic wallpaper scope (off / global window / home screen only) |
+| `wpFile` | `string` | `''` | 🖼️ Selected local wallpaper filename in `plugin_data/agy-claude-style/wallpapers/` |
+| `wpRippleOpacity` | `integer` (`0`–`100`) | `35` | 🌊 Home ASCII ripple opacity over wallpapers (`0` unmounts ripple canvas) |
 | `wpOpacity` | `integer` (`5`–`100`) | `35` | 🌫️ Wallpaper opacity (%) |
 | `wpBlur` | `integer` (`0`–`48`) | `0` | 🌀 Wallpaper Gaussian blur radius (px) |
-| `wpDim` | `integer` (`-50`–`85`) | `25` | 🌗 Readability dim/brighten overlay (%) |
-| `wpSurfaceAlpha` | `integer` (`15`–`100`) | `76` | 🪟 Canvas & sidebar surface opacity under global wallpaper (%) |
-| `wpRate` | `integer` (`25`–`200`) | `100` | ⏩ MP4 / WebM video wallpaper playback speed (%) |
-| `wpPauseBlur` | `boolean` | `true` | 🔋 Pause video decoding when window is unfocused or hidden |
-| `homeLayout` | `'studio'` \| `'classic'` \| `'off'` | `'studio'` | 🏠 New conversation home layout |
-| `homeRipple` | `boolean` | `true` | 🌊 Interactive ASCII matrix wave background |
-| `composerRestyle` | `boolean` | `true` | 💊 Minimalist pill workspace bar & composer restyle |
-| `mascot` | `'crab'` \| `'off'` | `'crab'` | 🦀 Pixel crab `Clawd` on composer corner |
-| `logoInk` | `'accent'` \| `'foreground'` | `'accent'` | ✒️ Home Antigravity logo tint |
-| `inlineStats` | `boolean` | `true` | 🍩 Inline session stats & corner remaining-capacity ring |
-| `ringMode` | `'context'` \| `'quota'` | `'context'` | 🔋 Corner ring mode (context remaining vs. model quota remaining) |
-| `quotaCycleMode` | `'auto'` \| `'5h'` \| `'weekly'` | `'auto'` | ⏳ Quota cycle display (`auto` / `5h` / `weekly`) |
-| `turnBadges` | `boolean` | `true` | 🏷️ Per-turn Token telemetry badges |
-| `hudTopBar` | `boolean` | `false` | 📏 Top composer context progress bar |
-| `hudBottomBar` | `boolean` | `false` | 📊 Bottom composer detailed HUD telemetry bar |
-| `hudRimProgress` | `boolean` | `false` | 🌈 Composer border rim progress indicator |
-| `hudRimSource` | `'auto'` \| `'context'` \| `'quota'` | `'auto'` | 🎯 Rim progress data source |
-| `hudFooterChip` | `boolean` | `false` | 💠 Footer remaining-capacity chip |
-| `hudCompact` | `boolean` | `false` | 🧩 Compact Token HUD layout |
-| `effortSliderStyle` | `'claude'` \| `'chatgpt'` \| `'liangwufeng'` | `'claude'` | 🎚️ Effort slider popover style |
-| `effortAccent` | `boolean` | `true` | 💜 Blue-violet effort accent in Claude mode |
-| `performanceBackdrop` | `'card'` \| `'page'` \| `'off'` | `'card'` | 🖼️ Portrait backdrop scope in Liang Wufeng mode |
-| `smoothCaret` | `boolean` | `true` | ✨ Smoothly interpolated typing caret |
-| `sidebarRestyle` | `boolean` | `true` | 📑 Claude-style sidebar tree guides & active pills |
-| `sidebarCompact` | `boolean` | `false` | 📏 Compact sidebar spacing |
-| `sidebarFoldEmpty` | `boolean` | `true` | 📁 Fold empty "No conversations yet" project rows by default |
-| `compactChatLayout` | `boolean` | `false` | 🗜️ Compact chat bubbles, cards, and headers |
-| `placeholderStyle` | `'studio'` \| `'host'` | `'studio'` | 💬 Composer placeholder text style |
+| `wpDim` | `integer` (`-50`–`85`) | `25` | 🌗 Readability scrim (positive darkens, negative brightens/softens) |
+| `wpSurfaceAlpha` | `integer` (`15`–`100`) | `76` | 🪟 Panel/sidebar background opacity (%) in global wallpaper mode |
+| `wpRate` | `integer` (`25`–`200`) | `100` | ⏩ Video wallpaper playback speed (%) |
+| `wpPauseBlur` | `boolean` | `true` | 🔋 Auto-pause video wallpaper decoding when window is unfocused/hidden |
 
-### 🧰 Powertools, Proxy, SSH & Guardrails
+### 🏠 Home, HUD, Clawd Mascot & Reasoning
 
 | Key | Type / Values | Default | Description |
 | --- | --- | --- | --- |
-| `stageCollapse` | `boolean` | `true` | 📂 Render stage updates inline and collapse completed groups |
-| `stagePromptInjection` | `boolean` | `false` | 📢 Append `agy_cs_stage_updates` prompt instruction (off by default; see [notice](#stage-prompt-injection)) |
-| `windowUnreadTitle` | `boolean` | `true` | 🔔 Show unread badge in window title for background sessions |
-| `rewindPanel` | `boolean` | `true` | ⏳ Time-travel rewind bar & native Undo interceptor (`Esc ×2`) |
+| `homeLayout` | `'studio'` \| `'classic'` \| `'off'` | `'studio'` | 🏠 New-session home layout mode |
+| `homeRipple` | `boolean` | `true` | 🌊 Interactive ASCII matrix ripple background on home screen |
+| `composerRestyle` | `boolean` | `true` | 💊 Minimalist capsule workspace bar & composer restyle |
+| `logoInk` | `'accent'` \| `'foreground'` | `'accent'` | ✒️ Home Antigravity logo stroke tint |
+| `mascot` | `'crab'` \| `'off'` | `'crab'` | 🦀 Pixel crab companion `Clawd` on the composer |
+| `petMode` | `'companion'` \| `'quiet'` | `'companion'` | 🐾 Clawd interaction mode (lively companion / quiet) |
+| `petPersonality` | `'cozy'` \| `'tsundere'` \| `'zen'` | `'cozy'` | 💬 Clawd quote personality |
+| `petAccessory` | `string` (`'auto'` / `'none'` / unlocked accessory ID) | `'auto'` | 👒 Equipped SVG wardrobe accessory |
+| `inlineStats` | `boolean` | `true` | 🍩 Inline session stats & corner remaining-capacity ring |
+| `ringMode` | `'context'` \| `'quota'` | `'context'` | 🔋 Corner ring mode (context remaining vs. model quota remaining) |
+| `quotaCycleMode` | `'auto'` \| `'5h'` \| `'weekly'` | `'auto'` | ⏳ Quota cycle display (lowest-of-both / 5-hour / weekly) |
+| `turnBadges` | `boolean` | `true` | 🏷️ Per-turn Token badges below each AI reply |
+| `hudTopBar` | `boolean` | `false` | 📏 Composer top context progress bar |
+| `hudBottomBar` | `boolean` | `false` | 📊 Composer bottom detailed HUD telemetry bar |
+| `hudRimProgress` | `boolean` | `false` | 🌈 Composer border wrap-around progress bar |
+| `hudRimSource` | `'auto'` \| `'context'` \| `'quota'` | `'auto'` | 🎯 Rim progress data source |
+| `hudFooterChip` | `boolean` | `false` | 💠 Bottom bar remaining-capacity chip |
+| `hudCompact` | `boolean` | `false` | 🧩 Compact Token HUD layout |
+| `effortSliderStyle` | `'claude'` \| `'chatgpt'` \| `'liangwufeng'` | `'claude'` | 🎚️ Effort slider style |
+| `effortAccent` | `boolean` | `true` | 💜 Blue-violet effort gradient in Claude mode |
+| `performanceBackdrop` | `'card'` \| `'page'` \| `'off'` | `'card'` | 🖼️ 31-frame portrait backdrop scope in Liang Wufeng mode |
+| `smoothCaret` | `boolean` | `true` | ✨ Smooth interpolated typing caret (zero layout reads when unfocused) |
+| `sidebarRestyle` | `boolean` | `true` | 📑 Claude-style sidebar tree guides & active-session pill |
+| `sidebarCompact` | `boolean` | `false` | 📏 Compact sidebar row spacing |
+| `sidebarFoldEmpty` | `boolean` | `true` | 📁 Collapse "No conversations yet" placeholders by default |
+| `compactChatLayout` | `boolean` | `false` | 🗜️ Compact chat messages, cards, and header spacing |
+| `placeholderStyle` | `'studio'` \| `'host'` | `'studio'` | 💬 Composer placeholder text style |
+
+### 🧰 Powertools, Hooks Guardrails, Proxy & Daemon
+
+| Key | Type / Values | Default | Description |
+| --- | --- | --- | --- |
+| `stageCollapse` | `boolean` | `true` | 📂 Render-layer inline stage progress & auto-collapse after turn completion |
+| `stagePromptInjection` | `boolean` | `false` | 📢 Append `agy_cs_stage_updates` prompt rule (default off; see [Transparency Note](#stage-prompt-injection)) |
+| `windowUnreadTitle` | `boolean` | `true` | 🔔 Show unread/approval count badge in window title for background sessions |
+| `rewindPanel` | `boolean` | `true` | ⏳ Time-travel rewind bar & native Undo confirmation (`double-Esc` supported) |
 | `undoConfirmMode` | `'picker'` \| `'auto-conversation'` \| `'auto-both'` | `'picker'` | 🧭 Undo confirmation behavior |
-| `branchSession` | `boolean` | `true` | 🌿 Show "Fork from here" button on assistant replies |
-| `messageEdit` | `boolean` | `true` | ✏️ Double-click / button to edit user messages in place & resend |
-| `fileContextMenu` | `boolean` | `true` | 📎 File link context menu & external editor launch |
-| `taskProgressCard` | `boolean` | `true` | 📋 Draggable/dockable floating task progress card |
-| `headerExtensionsBar` | `boolean` | `true` | 📌 Pin favorite extensions to top header |
-| `sidebarExtensionsSection` | `boolean` | `true` | 🧭 Show "Installed Extensions" section in left sidebar |
-| `pinnedHeaderExtensions` | `string[]` | `[]` | 📍 Extension IDs pinned to header |
-| `pinnedSidebarExtensions` | `string[]` | `[]` | 📂 Extension IDs pinned to sidebar |
-| `sidebarExtensionsExpanded` | `boolean` | `false` | 🔽 Expand sidebar extensions section by default |
-| `hideOnClose` | `boolean` | `true` | 🫥 Minimize/hide window instead of quitting on close |
-| `sshRemoteStats` | `boolean` | `false` | 🖥️ Aggregate JSONL telemetry from remote SSH workstations |
+| `branchSession` | `boolean` | `true` | 🌿 Show "Fork conversation from here" button on assistant replies |
+| `messageEdit` | `boolean` | `true` | ✏️ Double-click or click edit on user messages to fork and resend in place |
+| `fileContextMenu` | `boolean` | `true` | 📎 Quick-action & external editor/terminal menu on file references |
+| `taskProgressCard` | `boolean` | `true` | 📋 Draggable/dockable floating task steps & checklist card |
+| `headerExtensionsBar` | `boolean` | `true` | 📌 Pin favorite extension sidebars to the top header bar |
+| `sidebarExtensionsSection` | `boolean` | `true` | 🧭 Show "Installed Extensions" collapsible group in the left sidebar |
+| `pinnedHeaderExtensions` | `string[]` | `[]` | 📍 Extension IDs pinned to the header bar |
+| `pinnedSidebarExtensions` | `string[]` | `[]` | 📂 Extension IDs pinned to the sidebar section |
+| `sidebarExtensionsExpanded` | `boolean` | `false` | 🔽 Whether the sidebar extensions group is expanded by default |
+| `hideOnClose` | `boolean` | `true` | 🫥 Hide window instead of quitting when clicking the close button |
+| `loopBreakerEnabled` | `boolean` | `true` | 🛡️ Enable official Hooks loop-breaker guardrail |
+| `loopBreakerThreshold` | `integer` (`2`–`10`) | `3` | 🔁 Consecutive identical tool errors before pausing retries |
+| `gitShadowCheckpoint` | `boolean` | `true` | 📸 Non-invasive `git stash create` dangling tree snapshot before turns |
+| `hookInlineStatus` | `boolean` | `false` | 🧪 0-Token Hooks inline status & test red-to-green bar in composer |
+| `sshRemoteStats` | `boolean` | `false` | 🖥️ Aggregate remote SSH workstation JSONL telemetry in Dashboard |
 | `sshHost` | `string` | `''` | 🌐 `~/.ssh/config` host alias or safe hostname |
-| `proxyEnabled` | `boolean` | `false` | 🛡️ Enable standalone non-TUN proxy env flags on relaunch |
+| `proxyEnabled` | `boolean` | `false` | 🛡️ Enable standalone non-TUN process proxy env vars on launch/relaunch |
 | `proxyUrl` | `string` | `''` | 🔗 Local proxy URL (e.g. `http://127.0.0.1:7890`) |
-| `proxyBypass` | `string` | `'localhost,127.0.0.1,::1'` | 🚦 Proxy bypass list (always keeps loopback for CDP) |
-| `proxyForceHttp1` | `boolean` | `true` | 🔌 Inject `GODEBUG=http2client=0` to avoid HTTP/2 drops |
-| `proxyColdStartAlert` | `boolean` | `true` | 🚨 Show cold-start alert when proxy flags are missing/mismatched |
-| `autoRelaunchWithCdp` | `boolean` | `false` | 🔄 Auto-relaunch Antigravity with `--remote-debugging-port=0` when idle |
-| `autoCheckUpdate` | `boolean` | `true` | 🆕 Silently check GitHub Releases every 6h when opening settings/panel |
+| `proxyBypass` | `string` | `'localhost,127.0.0.1,::1'` | 🚦 Proxy bypass list (always preserves loopback for CDP) |
+| `proxyForceHttp1` | `boolean` | `true` | 🔌 Inject `GODEBUG=http2client=0` to prevent HTTP/2 drops on some proxies |
+| `proxyColdStartAlert` | `boolean` | `true` | 🚨 Alert when proxy is not ready on cold start |
+| `autoRelaunchWithCdp` | `boolean` | `false` | 🔄 Auto-relaunch Antigravity 2.33.0+ with `--remote-debugging-port=0` when idle |
+| `autoCheckUpdate` | `boolean` | `true` | 🆕 Silently check GitHub Releases every 6h when opening Control Room / Appearance |
 | `pollIntervalMs` | `integer` (`250`–`60000`, UI min `1000`) | `2500` | ⏱️ UI telemetry polling interval (ms) |
 
-### 🛡️ Hot-Refresh, Config Merge & Host Security
-- **Lightweight `<2KB` Config Hot-Refresh**: When only `config.json` changes while `style.css` and runtime script hashes match, the watcher pushes a `<2KB` config refresh payload instead of re-injecting the full bundle.
-- **Atomic Writes & 3-Way Merge**: Settings updates are validated and atomically written via temp-file rename; frontend reloads perform a **3-way merge** against `localStorage` so only externally changed keys override local UI state.
-- **Fail-Closed PID Ownership**: `sidecars/panel/main.mjs` and `plugin/mcp-host.js` coordinate via `STATE_DIR/.watch.pid`, verifying command line, executable, and plugin directory before claiming or replacing a lock.
+### 🛡️ Hot Reload, Config Merge & Host Isolation
+- **Lightweight `<2KB` Hot Reload**: When only `config.json` changes and `style.css` / runtime hashes are unchanged, only a `<2KB` config refresh snippet is injected.
+- **Atomic Write, Host Isolation & 3-Way Merge**: Settings are validated and atomically written; `sanitizeConfigForPage` strips sensitive host fields (`sshHost`, `proxyUrl`, `fontFile`, etc.) from page context; frontend state uses 3-way merge to preserve local UI preferences.
+- **Fail-Closed PID Ownership**: `sidecars/panel/main.mjs` and `plugin/mcp-host.js` coordinate via `STATE_DIR/.watch.pid` and verify command-line & plugin-directory ownership before signaling or replacing processes.
 
 ---
 
@@ -341,39 +399,63 @@ All settings can be adjusted live in **Settings → Appearance** or the **Contro
 
 ```text
 agy-claude-style/
-├── .github/workflows/                 # GitHub Actions CI & Release workflows
-│   ├── ci.yml                         # PR / main branch test & package verification
-│   └── release.yml                    # Tag v* or manual dispatch release packaging
-├── CHANGELOG.md                       # Version changelog (auto-extracted by Release workflow)
-├── plugin.json                        # Antigravity native plugin manifest
-├── hooks.json                         # Official Antigravity Lifecycle Hooks (PreInvocation / PostToolUse / Stop)
-├── hooks/cockpit-hook.mjs             # Zero-dependency fail-open loop breaker & Git shadow checkpoint hook
-├── mcp_config.json                    # MCP stdio host config
-├── assets/                            # README & plugin SVG assets
-├── install.ps1                        # Windows PowerShell installer / updater / uninstaller
-├── install.sh                         # macOS / Linux Shell installer / updater / uninstaller
-├── wallpaper-server.js                # Loopback Range media server & Magic Bytes validator
-├── cdp.js                             # CDP client, config validation/atomic write & injection helpers
-├── inject.js                          # Live CDP injector, hot-reload controller & proxy relaunch
-├── config.example.json                # Example config template (synced with DEFAULT_CONFIG)
-├── style.css                          # Themes, liquid glass, wallpaper layers, Studio home, HUD & sliders
-├── ui-runtime.js                      # Main runtime: Store/Fiber bridge, dashboard, HUD & feature orchestration
-├── ui-rewind.js                       # Time-travel rewind controller & Lexical lossless restore
-├── features/                          # Modular Powertools feature engines
+├── .github/workflows/                 # GitHub Actions CI & pure-source Release workflows
+│   ├── ci.yml                         # PR / main branch automated tests & package build check
+│   └── release.yml                    # Tag v* or manual trigger -> ZIP + install.sh/ps1 + SHA256SUMS.txt
+├── CHANGELOG.md                       # Version changelog (extracted automatically by release workflow)
+├── plugin.json                        # Antigravity native plugin manifest (MCP host + Control Room sidecar)
+├── mcp_config.json                    # MCP stdio host configuration
+├── hooks.json                         # Antigravity official Lifecycle Hooks manifest
+├── hooks/
+│   └── cockpit-hook.mjs               # Zero-risk guardrails (loop breaker, Git shadow checkpoint, test red-to-green)
+├── assets/                            # README & plugin SVG illustrations
+├── install.ps1                        # Windows PowerShell zero-dependency one-line installer/uninstaller
+├── install.sh                         # macOS / Linux Bash zero-dependency one-line installer/uninstaller
+├── wallpaper-server.js                # Loopback Range streaming wallpaper server & magic-byte validator
+├── font-server.js                     # Local custom font server, SFNT/WOFF2 parser & magic-byte validator
+├── cdp.js                             # CDP client, config validation/atomic write, PID ownership & injection payloads
+├── inject.js                          # In-plugin CDP injector, hot-reload controller, media/font & proxy relaunch
+├── config.example.json                # Default config template (synced with DEFAULT_CONFIG)
+├── style.css                          # Palettes, Apple Design frosted layers, fluid styles, wallpapers, HUD & sliders
+├── ui-runtime.js                      # Main runtime: Store/Fiber bridge, Dashboard, HUD, Settings integration & orchestration
+├── ui-rewind.js                       # Time-travel rewind controller (two-step safe rewind, async diff, Lexical restore)
+├── features/                          # Modular feature engines & Powertools suite
+│   ├── apple-fluid.js                 # WWDC fluid spring physics (Spring1D / momentum / rubberband / scroll shadows)
+│   ├── font-engine.js                 # Global typography & 6-level weight engine (FontFace API dual-channel loader)
+│   ├── theme-engine.js                # Apple accents, 8 dual-mode presets & 8-token custom palette derivation
+│   ├── wallpaper.js                   # Local video/image wallpaper renderer (global/home modes + idle pause)
+│   ├── branch-edit.js                 # Conversation forking & inline double-click message editing
+│   ├── extensions-dock.js             # Header/sidebar extension dock pinning & popovers
+│   ├── file-menu.js                   # File reference context menu, external editor/terminal launch & @mention
+│   ├── hide-on-close.js               # Intercept close button to hide window (Win / macOS / Linux)
+│   ├── sidebar-polish.js              # Sidebar tree guide lines, active parent highlight & empty-project folding
+│   ├── stage-collapse.js              # Stage progress inline/auto-collapse & optional agy_cs_stage_updates prompt
+│   ├── task-progress.js               # Floating/docked task progress card, checklists & wait timer
+│   └── unread-title.js                # Background unread badge & multi-tab status tracking
 ├── plugin/                            # Antigravity native plugin MCP lifecycle host
-├── sidecars/panel/                    # Native Aux Pane 3-tab Control Room & CDP supervisor
-├── i18n-core.js                       # 5-language DOM translator (with protected zones & lossless restore)
-├── i18n-locales.js                    # 5-language dictionaries (incl. Swarm, Plan & Powertools)
-├── sidecar-core.js                    # Swarm sidebar lightweight translator
-├── usage-core.js                      # Trajectory parser, token breakdown, heatmap & book yardsticks
-├── effort-core.js                     # Effort level parser, detents & 3 slider modes
-├── mascot-core.js                     # Clawd pixel crab state machine
-├── pet-eggs.js                        # Clawd interaction, easter eggs, SVG wardrobe & 5×3 quotes engine
-├── ripple-core.js                     # Home ASCII matrix noise & 2D wave solver
-├── crab-assets.js                     # 19 dual-layer Clawd sprite sheets
-├── perf-assets.js                     # 31-frame 320×320 WebP portrait sequence
-├── scripts/                           # CLI & build-package scripts
-└── test/                              # node:test unit, installer & feature test suites
+│   ├── mcp-host.js                    # Zero-tool lightweight MCP stdio host (IDE lifecycle, coordinates .watch.pid)
+│   └── host-lifecycle.js              # Plugin start/stop checks, LS awareness, orphan guard & clean restore
+├── sidecars/panel/                    # Native Aux Pane 3-tab Control Room & built-in Electron CDP supervisor
+│   ├── sidecar.json                   # Sidecar Aux Pane manifest (restart_policy: always)
+│   ├── main.mjs                       # Loopback HTTP/API server, wallpaper/font upload, updater & CDP supervisor
+│   ├── index.html                     # 3-tab Control Room shell (Dashboard / Control / Remote & Proxy)
+│   ├── lib/                           # telemetry-worker, telemetry-db, font-store, wallpaper-store, updater, pricing, ssh-remote, proxy
+│   └── ui/                            # control-tab, dashboard-tab, remote-tab, pet-stage, apple-fluid, apple-theme.css, panel.css
+├── i18n-core.js                       # 5-language DOM i18n engine (with AI output/diff protection & clean restore)
+├── i18n-locales.js                    # Dictionaries for zh-CN / zh-TW / yue / en / ja
+├── sidecar-core.js                    # Lightweight Swarm sidebar translation runtime
+├── usage-core.js                      # Trajectory parsing, token breakdown, compaction isolation, quota pools & book ruler
+├── effort-core.js                     # Effort level & context suffix parsing, damped detent math & 3 slider styles
+├── mascot-core.js                     # Clawd state machine (19 animations, sleep/wake, reactions, priority)
+├── pet-eggs.js                        # Clawd zero-risk Easter eggs, SVG wardrobe, quotes & 48px Bug-Catcher game
+├── ripple-core.js                     # Home ASCII matrix noise & 2D water-wave solver
+├── crab-assets.js                     # Built-in 19 dual-layer pixel crab sprites (body + ink PNG Data URIs)
+├── perf-assets.js                     # Built-in 31-frame 320×320 WebP portrait sequence
+├── scripts/
+│   ├── cli.mjs                        # Cross-platform zero-dependency CLI (install / uninstall / status / check-update / update)
+│   ├── build-common.mjs               # Shared build helpers (payload collection, ZIP packaging)
+│   └── build-package.mjs              # Builds cross-platform agy-claude-style-v<version>.zip release archive
+└── test/                              # node:test unit & E2E test suite (181 tests)
 ```
 
 ---
@@ -382,44 +464,47 @@ agy-claude-style/
 ## 🧪 Development, Testing & Building
 
 ```bash
-# Run full unit & sandbox E2E test suite (Node.js >= 22)
+# Run all unit & sandbox E2E tests (Node.js >= 22)
 npm test
 
 # Build cross-platform plugin archive dist/agy-claude-style-v<version>.zip
 npm run build:package
 
-# Local deploy / status / uninstall
+# Local CLI: install / status / check-update / update / uninstall
 npm run setup
 npm run status
+npm run check-update
+npm run update
 npm run uninstall
 ```
 
 ### 🚀 Automated CI & Release
-- **PR / `main` CI** ([ci.yml](.github/workflows/ci.yml)): Runs `npm test` and validates `npm run build:package` on `ubuntu-latest`.
-- **Tag Release** ([release.yml](.github/workflows/release.yml)): Pushing a `v*` tag (e.g. `git tag v4.2.0 && git push origin v4.2.0`) runs tests, packs `agy-claude-style-v<version>.zip` + `SHA256SUMS.txt`, extracts the matching section from [CHANGELOG.md](CHANGELOG.md), and publishes a GitHub Release.
-- **Manual Dispatch**: Can also be triggered from **Actions → Release → Run workflow**.
+
+Configured with pure-source GitHub Actions workflows ([ci.yml](.github/workflows/ci.yml) & [release.yml](.github/workflows/release.yml)):
+- **PR / `main` CI**: Runs the full `npm test` suite and verifies `npm run build:package` on `ubuntu-latest`.
+- **Tag-Triggered Release**: Pushing a tag like `v5.0.1` (`git tag v5.0.1 && git push origin v5.0.1`) runs tests, packages `agy-claude-style-v5.0.1.zip`, `install.sh`, `install.ps1`, and `SHA256SUMS.txt`, and publishes a GitHub Release with notes extracted from [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
 <a id="credits"></a>
 ## 💌 Credits
 
-This project draws inspiration from or integrates work by the following open-source projects and community contributors 🌸:
+This project draws inspiration from and integrates work by the following open-source projects and contributors 🌸:
 
-- **Original Inspiration & Base Code**: [https://github.com/Nwflower/dsh-claude-style](https://github.com/Nwflower/dsh-claude-style)
+- **Inspiration & Partial Source**: [https://github.com/Nwflower/dsh-claude-style](https://github.com/Nwflower/dsh-claude-style)
 - **Codex Effort Slider Style**: [https://github.com/Microqian2th/dsh-codex-effort-slider](https://github.com/Microqian2th/dsh-codex-effort-slider)
 - **Liang Wufeng Effort Slider Style**: [https://github.com/mobius/dsh-performance-slider](https://github.com/mobius/dsh-performance-slider)
-- **Community PR Contributors**:
-  - [@zhyan0603](https://github.com/zhyan0603) ([PR #13](https://github.com/0DNANCY/agy-claude-style/pull/13): PID ownership check & `<2KB` config hot-refresh)
+- **Community PRs**:
+  - [@zhyan0603](https://github.com/zhyan0603) ([PR #13](https://github.com/0DNANCY/agy-claude-style/pull/13): PID ownership check & `<2KB` config hot reload)
   - [@NoFires](https://github.com/NoFires) ([PR #19](https://github.com/0DNANCY/agy-claude-style/pull/19): Native plugin host, 3-tab Control Room & initial Powertools suite)
-  - [@liuhaodongliu990-cmyk](https://github.com/liuhaodongliu990-cmyk) ([PR #21](https://github.com/0DNANCY/agy-claude-style/pull/21): Eliminated forced layout reads when opening long conversations)
+  - [@liuhaodongliu990-cmyk](https://github.com/liuhaodongliu990-cmyk) ([PR #21](https://github.com/0DNANCY/agy-claude-style/pull/21): Eliminated forced synchronous layout reads on long conversations)
 
 ---
 
 <a id="license"></a>
 ## 📜 License
 
-All code written by the maintainers and contributors in this repository is open-sourced under the [MIT License](LICENSE).
+All code written by the maintainers and contributors in this repository is licensed under the [MIT License](LICENSE).
 
 <div align="center">
 
@@ -434,6 +519,6 @@ All code written by the maintainers and contributors in this repository is open-
                  ██ ██      ██ ██
 ```
 
-<sub>May a tiny pixel crab cheer you on with every line of code `(っ˘ω˘ς ) ☕️` · Star ⭐ the repo if you enjoy it!</sub>
+<sub>May Clawd quietly cheer you on through every line of code `(っ˘ω˘ς ) ☕️` · Star ⭐ if you enjoy it!</sub>
 
 </div>
