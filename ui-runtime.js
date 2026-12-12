@@ -221,9 +221,9 @@
   function resolveQuotaResetMeta(quotaGroup, lang = getLang()) {
     if (!quotaGroup) return { text: '', label: '', kind: '' };
     const ui = uiText(lang);
-    const b5hTxt = fmtBucketReset(quotaGroup.b5h, lang);
+    const b5hTxt = quotaGroup.b5h && !quotaGroup.b5h.disabled ? fmtBucketReset(quotaGroup.b5h, lang) : '';
     if (b5hTxt) return { text: b5hTxt, label: '5h', kind: 'explicit' };
-    const bWeekTxt = fmtBucketReset(quotaGroup.bWeek, lang);
+    const bWeekTxt = quotaGroup.bWeek && !quotaGroup.bWeek.disabled ? fmtBucketReset(quotaGroup.bWeek, lang) : '';
     if (bWeekTxt) return { text: bWeekTxt, label: ui.weeklyLabel || 'Weekly', kind: 'explicit' };
     const fb = getFallbackQuotaBucket(quotaGroup);
     const fbTxt = fmtBucketReset(fb, lang);

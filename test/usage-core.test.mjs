@@ -1351,5 +1351,67 @@ test('normalizeQuotaData smartly collapses shared passive pools by brand and pre
   );
   assert.equal(usageCore.getActiveQuotaInfo(splitQuota, 'Gemini 4 Argon (High)')?.groupName, 'Gemini 4 Argon');
   assert.equal(usageCore.getActiveQuotaInfo(splitQuota, 'Gemini 4.5 Flash')?.groupName, 'Gemini (Flash)');
+
+  // 3+ split clusters within the same brand pick strictly unique sub-labels before falling back to #N
+  const triSplitReset = new Date((nowSec + 14400) * 1000).toISOString();
+  const triSplit = usageCore.normalizeQuotaData(null, {
+    userStatus: {
+      cascadeModelConfigData: {
+        clientModelConfigs: [
+          { label: 'Gemini 3 Pro', quotaInfo: { remainingFraction: 0.7, resetTime: geminiReset } },
+          { label: 'Gemini 4 Pro', quotaInfo: { remainingFraction: 0.7, resetTime: geminiReset } },
+          { label: 'Gemini 3 Pro Fast', quotaInfo: { remainingFraction: 0.8, resetTime: claudeReset } },
+          { label: 'Gemini 4 Pro Fast', quotaInfo: { remainingFraction: 0.8, resetTime: claudeReset } },
+          { label: 'Gemini 3 Flash', quotaInfo: { remainingFraction: 0.9, resetTime: triSplitReset } },
+          { label: 'Gemini 4 Flash', quotaInfo: { remainingFraction: 0.9, resetTime: triSplitReset } },
+        ],
+      },
+    },
+  });
+  assert.deepEqual(
+    triSplit.groups.map((g) => g.groupName),
+    ['Gemini (Pro)', 'Gemini (Fast)', 'Gemini (Flash)']
+  );
+
+  // Abbreviated gemini-argon model ID still prefers Argon pool over collapsed Gemini pool
+  const argonWithCollapsed = usageCore.normalizeQuotaData(null, {
+    userStatus: {
+      cascadeModelConfigData: {
+        clientModelConfigs: [
+          { label: 'Gemini 4.5 Pro', quotaInfo: { remainingFraction: 0.8, resetTime: geminiReset } },
+          { label: 'Gemini 4.5 Flash', quotaInfo: { remainingFraction: 0.8, resetTime: geminiReset } },
+          { label: 'Gemini 4 Argon', quotaInfo: { remainingFraction: 0.4, resetTime: claudeReset } },
+        ],
+      },
+    },
+  });
+  assert.equal(usageCore.getActiveQuotaInfo(argonWithCollapsed, 'gemini-argon')?.groupName, 'Gemini 4 Argon');
+
+  // matchedModel fallback path with resetSeconds > 0 populates buckets[0] without ReferenceError
+  const fallbackOnly = usageCore.getActiveQuotaInfo(
+    {
+      groups: [],
+      modelConfigs: [
+        {
+          label: 'Disabled Model',
+          modelIdStr: 'disabled-1',
+          modelNum: 42,
+          disabled: true,
+          remainingPct: 55,
+          resetSeconds: nowSec + 3600,
+        },
+      ],
+    },
+    'Disabled Model',
+    42,
+    'en'
+  );
+  assert.equal(fallbackOnly?.groupName, 'Disabled Model');
+  assert.equal(fallbackOnly?.b5h, null);
+  assert.equal(fallbackOnly?.bWeek, null);
+  assert.equal(fallbackOnly?.buckets.length, 1);
+  assert.equal(fallbackOnly?.buckets[0].resetSeconds, nowSec + 3600);
+  assert.ok(fallbackOnly?.buckets[0].resetIn.length > 0);
 });
+
 

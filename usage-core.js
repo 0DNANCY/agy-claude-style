@@ -2284,8 +2284,8 @@
 
     const classifyQuotaBrand = (family) => {
       const s = String(family || '');
-      if (/\b(?:claude|gpt|sonnet|opus|haiku)\b|claude|sonnet|opus|haiku/i.test(s)) return 'Claude & GPT';
-      if (/\bgemini\b|gemini/i.test(s)) return 'Gemini';
+      if (/\bgpt\b|claude|sonnet|opus|haiku/i.test(s)) return 'Claude & GPT';
+      if (/gemini/i.test(s)) return 'Gemini';
       return null;
     };
 
@@ -2310,13 +2310,12 @@
       const common = [...entryTokens[0]].filter((tok) =>
         entryTokens.every((set) => [...set].some((t) => t.toLowerCase() === tok.toLowerCase())),
       );
-      const uniqueCommon = common.find(
-        (tok) =>
-          !siblingClusters.every((sib) =>
-            sib.entries.every((e) => tokenize(e.family).some((t) => t.toLowerCase() === tok.toLowerCase())),
-          ),
-      );
-      return uniqueCommon || null;
+      const hasToken = (entries, tok) =>
+        entries.every((e) => tokenize(e.family).some((t) => t.toLowerCase() === tok.toLowerCase()));
+      const strictlyUnique = common.find((tok) => !siblingClusters.some((sib) => hasToken(sib.entries, tok)));
+      if (strictlyUnique) return strictlyUnique;
+      const partialUnique = common.find((tok) => !siblingClusters.every((sib) => hasToken(sib.entries, tok)));
+      return partialUnique || null;
     };
 
     const hasPoolPercentages = groups.some((group) => Number.isFinite(group.effectiveRemainingPct));
@@ -2451,7 +2450,7 @@
     };
   }
 
-  function getActiveQuotaInfo(quotaData, modelName, modelId) {
+  function getActiveQuotaInfo(quotaData, modelName, modelId, langOrZh) {
     const groups = quotaData?.groups || [];
     const modelConfigs = quotaData?.modelConfigs || [];
     const lower = String(modelName || '').toLowerCase();
@@ -2484,8 +2483,10 @@
     let preferred = null;
     if (groups.length > 0) {
       if (normLower) {
+        const wantsArgon = lower.includes('argon');
         let bestLen = 0;
         for (const g of groups) {
+          if (wantsArgon && !matchesGroupRe(g, /argon/i)) continue;
           const candidates = [g.name, ...(Array.isArray(g.families) ? g.families : [])];
           for (const cand of candidates) {
             const gn = normalizeMatchText(cand);
@@ -2537,7 +2538,7 @@
 
     if (matchedModel && typeof matchedModel.remainingPct === 'number') {
       const resetSeconds = matchedModel.resetSeconds > 0 ? matchedModel.resetSeconds : 0;
-      const resetIn = resetSeconds > 0 ? fmtResetTime(resetSeconds, lang) : '';
+      const resetIn = resetSeconds > 0 ? fmtResetTime(resetSeconds, langOrZh) : '';
       return {
         groupName: matchedModel.label,
         b5h: null,
