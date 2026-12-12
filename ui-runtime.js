@@ -6686,18 +6686,11 @@
   }
   const FEATURE_OWN_SELECTORS = features.map((f) => f.ownSelector).filter(Boolean);
 
-  function isOwnPluginNode(target) {
-    const el = target && target.closest ? target : target?.parentElement;
-    if (!el || !el.closest) return false;
-    return Boolean(
-      el.closest(
-        '.ag-cs-home-panel-seat, .ag-cs-ripple-host, .ag-cs-crab, .ag-cs-inline-stats, .ag-cs-quota-ring, .ag-cs-context-ring, .ag-cs-ctx-popover, .ag-cs-effort-popover, .ag-cs-perf-backdrop, .ag-cs-smooth-caret, .ag-cs-turn-bar, .ag-cs-hud-top-bar, .ag-cs-hud-bottom-bar, .ag-cs-hud-footer-chip, #' +
-          SETTINGS_SEC_ID +
-          ', #ag-claude-style-css, #ag-claude-style-theme-vars, #ag-claude-style-font-vars, .ag-cs-wallpaper-host' +
-          (FEATURE_OWN_SELECTORS.length ? ', ' + FEATURE_OWN_SELECTORS.join(', ') : '')
-      )
-    );
-  }
+  const OWN_PLUGIN_SELECTOR =
+    '.ag-cs-home-panel-seat, .ag-cs-ripple-host, .ag-cs-crab, .ag-cs-inline-stats, .ag-cs-quota-ring, .ag-cs-context-ring, .ag-cs-ctx-popover, .ag-cs-effort-popover, .ag-cs-perf-backdrop, .ag-cs-smooth-caret, .ag-cs-turn-bar, .ag-cs-hud-top-bar, .ag-cs-hud-bottom-bar, .ag-cs-hud-footer-chip, #' +
+    SETTINGS_SEC_ID +
+    ', #ag-claude-style-css, #ag-claude-style-theme-vars, #ag-claude-style-font-vars, .ag-cs-wallpaper-host' +
+    (FEATURE_OWN_SELECTORS.length ? ', ' + FEATURE_OWN_SELECTORS.join(', ') : '');
 
   let imeComposing = false;
   let imeSafetyTimer = null;
@@ -7332,11 +7325,11 @@
   }
 
   function isIgnorableMutation(m) {
-    if (isOwnPluginNode(m.target)) return true;
     if (m.type === 'attributes' && m.target !== document.body && m.target !== document.documentElement) {
       return true;
     }
     const targetEl = m.target && typeof m.target.closest === 'function' ? m.target : m.target?.parentElement;
+    if (targetEl?.closest?.(OWN_PLUGIN_SELECTOR)) return true;
     // PDF.js can add thousands of text spans that do not affect composer state.
     if (targetEl?.closest?.('[data-testid="pdf-text-layer"], .textLayer')) return true;
     if (m.type === 'characterData') {
@@ -7357,22 +7350,25 @@
 
   let charDataThrottleTimer = null;
   const observer = new MutationObserver((mutations) => {
-    if (mutations.length === 0 || mutations.every(isIgnorableMutation)) return;
-    if (imeComposing) {
-      imePendingSync = true;
-      return;
-    }
-    const onlyCharData = mutations.every((m) => isIgnorableMutation(m) || m.type === 'characterData');
-    if (onlyCharData) {
-      if (!charDataThrottleTimer) {
-        charDataThrottleTimer = setTimeout(() => {
-          charDataThrottleTimer = null;
-          if (!destroyed) scheduleSync();
-        }, 250);
+    let hasTextChange = false;
+    for (const mutation of mutations) {
+      if (isIgnorableMutation(mutation)) continue;
+      if (imeComposing) {
+        imePendingSync = true;
+        return;
       }
-      return;
+      if (mutation.type !== 'characterData') {
+        scheduleSync();
+        return;
+      }
+      hasTextChange = true;
     }
-    scheduleSync();
+    if (hasTextChange && !charDataThrottleTimer) {
+      charDataThrottleTimer = setTimeout(() => {
+        charDataThrottleTimer = null;
+        if (!destroyed) scheduleSync();
+      }, 250);
+    }
   });
 
   const DOC_LISTENERS = [

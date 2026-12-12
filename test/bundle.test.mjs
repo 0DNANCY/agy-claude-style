@@ -2778,6 +2778,18 @@ test('streaming Turn 2 response does not hijack #T1 badge, observer ignores exte
     // Unfocused composer caret sync must skip getBoundingClientRect() / forced layout reads (PR #21 / Fixes #20)
     assert.equal(editorLayoutReads, 0, 'Unfocused composer must skip caret layout reads');
 
+    let lookups = 0;
+    const target = { closest(selector) { lookups++; return r2.closest(selector); } };
+    const classes = Array.from({ length: 1000 }, () => ({ type: 'attributes', attributeName: 'class', target }));
+    const text = { type: 'characterData', target: { nodeType: 3, parentElement: target } };
+    const timersBefore = timers.size;
+    observerCb([...classes, text]);
+    assert.equal(timers.size, timersBefore + 1, 'Streaming text should schedule one throttled sync');
+    assert.equal(rafCalls, rafBefore);
+    assert.ok(lookups <= 3, `Ignored class changes should not add ancestor lookups; got ${lookups}`);
+    observerCb([text, { type: 'attributes', attributeName: 'class', target: body }]);
+    assert.equal(rafCalls, rafBefore + 1, 'Body theme changes must bypass text throttling');
+
     vm.runInNewContext(cdp.REMOVE_EXPRESSION, sandbox);
   } finally {
     for (const id of timers) clearTimeout(id);
