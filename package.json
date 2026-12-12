@@ -9,10 +9,19 @@
   "scripts": {
     "build:package": "node scripts/build-package.mjs",
     "check-update": "node scripts/cli.mjs check-update",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
     "setup": "node scripts/cli.mjs install",
     "status": "node scripts/cli.mjs status",
     "test": "node --test test/*.test.mjs",
     "uninstall": "node scripts/cli.mjs uninstall",
-    "update": "node scripts/cli.mjs update"
+    "update": "node scripts/cli.mjs update",
+    "version:check": "node scripts/sync-version.mjs --check",
+    "version:sync": "node scripts/sync-version.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "globals": "^17.15.0"
   }
 }
