@@ -2282,36 +2282,143 @@
       resetSeconds: Math.floor(tsSec(m.quotaInfo?.resetTime)),
     }));
 
+    const classifyQuotaBrand = (family) => {
+      const s = String(family || '');
+      if (/\bgpt\b|claude|sonnet|opus|haiku/i.test(s)) return 'Claude & GPT';
+      if (/gemini/i.test(s)) return 'Gemini';
+      return null;
+    };
+
+    const pickClusterSubLabel = (clusterEntries, siblingClusters, brand) => {
+      const skipTokens = new Set([
+        'gemini',
+        'claude',
+        'gpt',
+        'oss',
+        'thinking',
+        'preview',
+        'experimental',
+        ...brand.toLowerCase().split(/\W+/).filter(Boolean),
+      ]);
+      const tokenize = (str) =>
+        String(str || '')
+          .replace(/\([^)]*\)/g, ' ')
+          .split(/[\s/_-]+/)
+          .map((t) => t.trim())
+          .filter((t) => t.length >= 2 && !/^\d+(?:\.\d+)*$/.test(t) && !skipTokens.has(t.toLowerCase()));
+      const entryTokens = clusterEntries.map((e) => new Set(tokenize(e.family)));
+      const common = [...entryTokens[0]].filter((tok) =>
+        entryTokens.every((set) => [...set].some((t) => t.toLowerCase() === tok.toLowerCase())),
+      );
+      const hasToken = (entries, tok) =>
+        entries.every((e) => tokenize(e.family).some((t) => t.toLowerCase() === tok.toLowerCase()));
+      const strictlyUnique = common.find((tok) => !siblingClusters.some((sib) => hasToken(sib.entries, tok)));
+      if (strictlyUnique) return strictlyUnique;
+      const partialUnique = common.find((tok) => !siblingClusters.every((sib) => hasToken(sib.entries, tok)));
+      return partialUnique || null;
+    };
+
     const hasPoolPercentages = groups.some((group) => Number.isFinite(group.effectiveRemainingPct));
     if (modelConfigs.length > 0 && (groups.length === 0 || (!root && !hasPoolPercentages))) {
       groups.length = 0;
+      const isOrchestratorLabel = (label) => /\borchestrator\b/i.test(String(label || ''));
+      const eligibleConfigs = modelConfigs.filter((mc) => !mc.disabled && Number.isFinite(mc.remainingPct));
+      const hasNonOrchestrator = eligibleConfigs.some((mc) => !isOrchestratorLabel(mc.label));
+      const configsForGroups = hasNonOrchestrator
+        ? eligibleConfigs.filter((mc) => !isOrchestratorLabel(mc.label))
+        : eligibleConfigs;
       const seenFamilies = new Map();
-      for (const mc of modelConfigs) {
-        if (mc.disabled || !Number.isFinite(mc.remainingPct)) continue;
+      for (const mc of configsForGroups) {
         const family = mc.label.replace(/\s*\((?:Low|Medium|High|XHigh|Max)\)\s*$/i, '').trim() || mc.label;
+        const resetIn = mc.resetSeconds > 0 ? fmtResetTime(mc.resetSeconds, lang) : '';
         if (!seenFamilies.has(family)) {
-          const modelQuota = {
+          seenFamilies.set(family, {
+            family,
             id: mc.modelIdStr || 'model',
-            name: family,
-            window: '',
-            disabled: false,
             remainingPct: mc.remainingPct,
             resetSeconds: mc.resetSeconds,
-            resetIn: mc.resetSeconds > 0 ? fmtResetTime(mc.resetSeconds, lang) : '',
-            desc: '',
-          };
-          seenFamilies.set(family, {
-            name: family,
-            groupName: family,
-            desc: '',
-            buckets: [modelQuota],
-            b5h: null,
-            bWeek: null,
-            effectiveRemainingPct: mc.remainingPct,
+            resetIn,
           });
+        } else {
+          const prev = seenFamilies.get(family);
+          if (prev.resetSeconds <= 0 && mc.resetSeconds > 0) {
+            prev.resetSeconds = mc.resetSeconds;
+            prev.resetIn = resetIn;
+          }
         }
       }
-      groups.push(...seenFamilies.values());
+
+      const clusters = [];
+      const clusterMap = new Map();
+      for (const entry of seenFamilies.values()) {
+        const brand = classifyQuotaBrand(entry.family);
+        const pctKey = Math.round(entry.remainingPct * 10);
+        const resetMinKey = entry.resetSeconds > 0 ? Math.max(1, Math.round(entry.resetSeconds / 60)) : 0;
+        const key = brand ? `${brand}\0${pctKey}\0${resetMinKey}` : `__single__\0${entry.family}`;
+        let cluster = clusterMap.get(key);
+        if (!cluster) {
+          cluster = { brand, entries: [] };
+          clusterMap.set(key, cluster);
+          clusters.push(cluster);
+        }
+        cluster.entries.push(entry);
+      }
+
+      const brandMultiClusters = new Map();
+      for (const cluster of clusters) {
+        if (cluster.brand && cluster.entries.length > 1) {
+          if (!brandMultiClusters.has(cluster.brand)) brandMultiClusters.set(cluster.brand, []);
+          brandMultiClusters.get(cluster.brand).push(cluster);
+        }
+      }
+
+      const usedNames = new Set();
+      for (const cluster of clusters) {
+        const first = cluster.entries[0];
+        let displayName = first.family;
+        let families;
+        if (cluster.brand && cluster.entries.length > 1) {
+          const siblings = brandMultiClusters.get(cluster.brand) || [];
+          if (siblings.length <= 1) {
+            displayName = cluster.brand;
+          } else {
+            const sub = pickClusterSubLabel(
+              cluster.entries,
+              siblings.filter((s) => s !== cluster),
+              cluster.brand,
+            );
+            const candidate = sub
+              ? `${cluster.brand} (${sub})`
+              : `${cluster.brand} #${siblings.indexOf(cluster) + 1}`;
+            displayName = usedNames.has(candidate)
+              ? `${cluster.brand} #${siblings.indexOf(cluster) + 1}`
+              : candidate;
+          }
+          families = cluster.entries.map((e) => e.family);
+        }
+        usedNames.add(displayName);
+        const modelQuota = {
+          id: first.id,
+          name: displayName,
+          window: '',
+          disabled: false,
+          remainingPct: first.remainingPct,
+          resetSeconds: first.resetSeconds,
+          resetIn: first.resetIn,
+          desc: '',
+        };
+        const group = {
+          name: displayName,
+          groupName: displayName,
+          desc: '',
+          buckets: [modelQuota],
+          b5h: null,
+          bWeek: null,
+          effectiveRemainingPct: first.remainingPct,
+        };
+        if (families) group.families = families;
+        groups.push(group);
+      }
     }
 
     const tier = userStatus?.userTier || {};
@@ -2343,7 +2450,7 @@
     };
   }
 
-  function getActiveQuotaInfo(quotaData, modelName, modelId) {
+  function getActiveQuotaInfo(quotaData, modelName, modelId, langOrZh) {
     const groups = quotaData?.groups || [];
     const modelConfigs = quotaData?.modelConfigs || [];
     const lower = String(modelName || '').toLowerCase();
@@ -2359,25 +2466,46 @@
         null;
     }
 
+    const normalizeMatchText = (s) =>
+      String(s || '')
+        .toLowerCase()
+        .replace(/[-_]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    const normLower = normalizeMatchText(lower);
+    const matchesGroupRe = (g, re) =>
+      re.test(g.name) || (Array.isArray(g.families) && g.families.some((f) => re.test(f)));
+    const isNonArgonGeminiGroup = (g) =>
+      /gemini/i.test(g.name) &&
+      !/argon/i.test(g.name) &&
+      (!Array.isArray(g.families) || g.families.some((f) => /gemini/i.test(f) && !/argon/i.test(f)));
+
     let preferred = null;
     if (groups.length > 0) {
-      if (lower.includes('argon')) {
-        preferred = groups.find((g) => /argon/i.test(g.name));
-      } else if (/claude|gpt|sonnet|opus/i.test(lower)) {
-        preferred = groups.find((g) => /claude|gpt|sonnet|opus/i.test(g.name));
-      }
-      if (!preferred && lower) {
+      if (normLower) {
+        const wantsArgon = lower.includes('argon');
         let bestLen = 0;
         for (const g of groups) {
-          const gn = String(g.name || '').trim().toLowerCase();
-          if (gn && lower.includes(gn) && gn.length > bestLen) {
-            bestLen = gn.length;
-            preferred = g;
+          if (wantsArgon && !matchesGroupRe(g, /argon/i)) continue;
+          const candidates = [g.name, ...(Array.isArray(g.families) ? g.families : [])];
+          for (const cand of candidates) {
+            const gn = normalizeMatchText(cand);
+            if (gn && normLower.includes(gn) && gn.length > bestLen) {
+              bestLen = gn.length;
+              preferred = g;
+            }
           }
         }
       }
       if (!preferred) {
-        preferred = groups.find((g) => /gemini/i.test(g.name) && !/argon/i.test(g.name)) || groups[0];
+        if (lower.includes('argon')) {
+          preferred = groups.find((g) => matchesGroupRe(g, /argon/i));
+        } else if (/claude|gpt|sonnet|opus|haiku/i.test(lower)) {
+          preferred = groups.find((g) => matchesGroupRe(g, /claude|gpt|sonnet|opus|haiku/i));
+        }
+      }
+      if (!preferred) {
+        preferred = groups.find(isNonArgonGeminiGroup) || groups[0];
       }
     }
 
@@ -2409,11 +2537,27 @@
     }
 
     if (matchedModel && typeof matchedModel.remainingPct === 'number') {
+      const resetSeconds = matchedModel.resetSeconds > 0 ? matchedModel.resetSeconds : 0;
+      const resetIn = resetSeconds > 0 ? fmtResetTime(resetSeconds, langOrZh) : '';
       return {
         groupName: matchedModel.label,
         b5h: null,
         bWeek: null,
-        buckets: [],
+        buckets:
+          resetSeconds > 0
+            ? [
+                {
+                  id: matchedModel.modelIdStr || 'model',
+                  name: matchedModel.label,
+                  window: '',
+                  disabled: false,
+                  remainingPct: matchedModel.remainingPct,
+                  resetSeconds,
+                  resetIn,
+                  desc: '',
+                },
+              ]
+            : [],
         effectiveRemainingPct: matchedModel.remainingPct,
         modelQuotaPct: matchedModel.remainingPct,
       };

@@ -204,6 +204,42 @@
     return bucket.resetIn || '';
   }
 
+  function getFallbackQuotaBucket(quotaGroup) {
+    if (!quotaGroup) return null;
+    if (quotaGroup.b5h && !quotaGroup.b5h.disabled) return quotaGroup.b5h;
+    if (quotaGroup.bWeek && !quotaGroup.bWeek.disabled) return quotaGroup.bWeek;
+    const buckets = Array.isArray(quotaGroup.buckets) ? quotaGroup.buckets : [];
+    return (
+      buckets.find((b) => !b.disabled && (b.resetSeconds > 0 || b.resetIn)) ||
+      buckets.find((b) => !b.disabled) ||
+      null
+    );
+  }
+
+  const SHORT_RESET_WINDOW_THRESHOLD_SEC = 5 * 3600 + 60;
+
+  function resolveQuotaResetMeta(quotaGroup, lang = getLang()) {
+    if (!quotaGroup) return { text: '', label: '', kind: '' };
+    const ui = uiText(lang);
+    const b5hTxt = quotaGroup.b5h && !quotaGroup.b5h.disabled ? fmtBucketReset(quotaGroup.b5h, lang) : '';
+    if (b5hTxt) return { text: b5hTxt, label: '5h', kind: 'explicit' };
+    const bWeekTxt = quotaGroup.bWeek && !quotaGroup.bWeek.disabled ? fmtBucketReset(quotaGroup.bWeek, lang) : '';
+    if (bWeekTxt) return { text: bWeekTxt, label: ui.weeklyLabel || 'Weekly', kind: 'explicit' };
+    const fb = getFallbackQuotaBucket(quotaGroup);
+    const fbTxt = fmtBucketReset(fb, lang);
+    if (!fbTxt) return { text: '', label: '', kind: '' };
+    const remainingSec = fb?.resetSeconds > 0 ? Math.max(0, Number(fb.resetSeconds) - Date.now() / 1000) : 0;
+    const isLong = remainingSec > SHORT_RESET_WINDOW_THRESHOLD_SEC;
+    const kind = isLong ? 'long' : remainingSec > 0 ? 'short' : '';
+    const label =
+      kind === 'long'
+        ? ui.quotaResetLongLabel || 'Reset (>5h)'
+        : kind === 'short'
+        ? ui.quotaResetShortLabel || 'Reset (<5h)'
+        : ui.quotaResetLabel || 'Reset';
+    return { text: fbTxt, label, kind };
+  }
+
   function isDarkTheme() {
     const b = document.body?.classList;
     const h = document.documentElement?.classList;
@@ -1835,11 +1871,15 @@
             : `Low context (${Math.round(ring.contextRemainingPct)}% free) — click to fill /compact`
         )}</button>`
       : '';
-    const activeReset5h = fmtBucketReset(activeQuota?.b5h, lang);
-    const activeResetWeek = fmtBucketReset(activeQuota?.bWeek, lang);
+    const activeResetMeta = resolveQuotaResetMeta(activeQuota, lang);
+    const activeResetBadge = activeResetMeta.text
+      ? activeResetMeta.kind === 'long' || activeResetMeta.kind === 'short'
+        ? `${activeResetMeta.label} ${activeResetMeta.text}`
+        : activeResetMeta.text
+      : '';
     const quotaBadgeHtml =
       activeQuota && typeof activeQuota.effectiveRemainingPct === 'number'
-        ? `<span class="ag-cs-ctx-quota-pill" style="color:${activeQuota.effectiveRemainingPct <= 10 ? '#dc3c3d' : activeQuota.effectiveRemainingPct <= 30 ? '#fbb315' : '#38bdf8'}">${escapeHtml(ui.quotaRemShort || 'Quota Rem')} ${activeQuota.effectiveRemainingPct.toFixed(1)}%${activeReset5h ? ' · ' + escapeHtml(activeReset5h) : activeResetWeek ? ' · ' + escapeHtml(activeResetWeek) : ''}</span>`
+        ? `<span class="ag-cs-ctx-quota-pill" style="color:${activeQuota.effectiveRemainingPct <= 10 ? '#dc3c3d' : activeQuota.effectiveRemainingPct <= 30 ? '#fbb315' : '#38bdf8'}">${escapeHtml(ui.quotaRemShort || 'Quota Rem')} ${activeQuota.effectiveRemainingPct.toFixed(1)}%${activeResetBadge ? ' · ' + escapeHtml(activeResetBadge) : ''}</span>`
         : '';
     const statusBadgeHtml = data?.isRunning
       ? `<span class="ag-cs-ctx-live-pill">${escapeHtml(data.isThinking ? ui.thinkingEllipsis || 'Thinking…' : ui.streamingEllipsis || 'Streaming…')}</span>`
@@ -2093,16 +2133,24 @@
                     const isAct = activeQuota && activeQuota.groupName === g.groupName;
                     const r5h = fmtBucketReset(g.b5h, lang);
                     const rWeek = fmtBucketReset(g.bWeek, lang);
+                    const hasExplicit5h = Boolean(g.b5h && !g.b5h.disabled && typeof g.b5h.remainingPct === 'number');
+                    const hasExplicitWeek = Boolean(g.bWeek && g.bWeek !== g.b5h && !g.bWeek.disabled && typeof g.bWeek.remainingPct === 'number');
+                    const fallbackResetMeta = !hasExplicit5h && !hasExplicitWeek ? resolveQuotaResetMeta(g, lang) : { text: '', label: '', kind: '' };
+                    const familiesTitle =
+                      Array.isArray(g.families) && g.families.length > 1
+                        ? ` title="${escapeHtml(g.families.join(' / '))}"`
+                        : '';
                     return `
-                      <div class="ag-cs-ctx-quota-row${isAct ? ' is-active' : ''}">
+                      <div class="ag-cs-ctx-quota-row${isAct ? ' is-active' : ''}"${familiesTitle}>
                         <div class="ag-cs-ctx-quota-top">
                           <span><strong>${escapeHtml(g.groupName)}</strong>${isAct ? ` <em class="ag-cs-ctx-active-tag">${escapeHtml(ui.activeTag || 'Active')}</em>` : ''}</span>
                           <span style="color:${qCol};font-weight:600">${escapeHtml(ui.remShort || 'Rem')} ${qPct.toFixed(1)}%</span>
                         </div>
                         <div class="ag-cs-ctx-quota-bar"><span style="width:${Math.max(0, Math.min(100, qPct)).toFixed(1)}%;background:${qCol}"></span></div>
                         <div class="ag-cs-ctx-quota-sub">
-                          ${g.b5h && !g.b5h.disabled && typeof g.b5h.remainingPct === 'number' ? `<span>5h: ${g.b5h.remainingPct.toFixed(1)}% (${escapeHtml(r5h || '—')})</span>` : ''}
-                          ${g.bWeek && g.bWeek !== g.b5h && !g.bWeek.disabled && typeof g.bWeek.remainingPct === 'number' ? `<span>${escapeHtml(ui.weeklyLabel || 'Weekly')}: ${g.bWeek.remainingPct.toFixed(1)}% (${escapeHtml(rWeek || '—')})</span>` : ''}
+                          ${hasExplicit5h ? `<span>5h: ${g.b5h.remainingPct.toFixed(1)}% (${escapeHtml(r5h || '—')})</span>` : ''}
+                          ${hasExplicitWeek ? `<span>${escapeHtml(ui.weeklyLabel || 'Weekly')}: ${g.bWeek.remainingPct.toFixed(1)}% (${escapeHtml(rWeek || '—')})</span>` : ''}
+                          ${!hasExplicit5h && !hasExplicitWeek && fallbackResetMeta.text ? `<span>${escapeHtml(fallbackResetMeta.label)}: ${escapeHtml(fallbackResetMeta.text)}</span>` : ''}
                         </div>
                       </div>
                     `;
@@ -5377,7 +5425,7 @@
     let statsBtn = footer.querySelector('.ag-cs-inline-stats');
 
     // Bottom-right circular ring displays REMAINING capacity percentage (usageCore.computeRingTelemetry)
-    const { ring, draftEst } = getRingTelemetryForCard(card, d);
+    const { ring, draftEst, activeQuota } = getRingTelemetryForCard(card, d);
 
     const turnsTxt = `${d.calls} ${ui.callsShortUnit || 'calls'} ${d.steps} ${ui.stepsUnit || 'steps'}`;
     const speedVal = Number(d.displaySpeed || d.lastSpeed || 0);
@@ -5471,10 +5519,21 @@
     const remStr = formatCompactK(ring.remainingTokens);
     const maxStr = formatCompactK(ring.maxTokens);
     const usedStr = formatCompactK(ring.usedTokens);
-    const ringTitle =
+    const activeResetMeta = resolveQuotaResetMeta(activeQuota, lang);
+    const activeResetDisplay = activeResetMeta.text
+      ? activeResetMeta.kind === 'long' || activeResetMeta.kind === 'short'
+        ? `${activeResetMeta.label} ${activeResetMeta.text}`
+        : `${ui.quotaResetLabel || 'Reset'} ${activeResetMeta.text}`
+      : '';
+    const resetSuffix =
+      ring.quotaRemainingPct !== null && activeResetDisplay
+        ? ` · ${activeResetDisplay}`
+        : '';
+    const baseRingTitle =
       typeof ui.ringTooltip === 'function'
         ? ui.ringTooltip(remStr, maxStr, ring.contextRemainingPct.toFixed(1), usedStr, ring.contextUsedPct.toFixed(1), ring.quotaRemainingPct)
         : `Remaining ${remStr} / ${maxStr} (${ring.contextRemainingPct.toFixed(1)}%) · Used ${usedStr} (${ring.contextUsedPct.toFixed(1)}%)`;
+    const ringTitle = `${baseRingTitle}${resetSuffix}`;
     const lowCtxRingAttr =
       (ring.mode === 'context' || cfg.ringMode === 'both') && (d.calls > 0 || ring.usedTokens > 0) && ring.contextRemainingPct <= 20
         ? ring.contextRemainingPct <= 10
@@ -5495,7 +5554,7 @@
           : '';
       const qTitle =
         qPct !== null
-          ? `${ui.optRingQuota || 'Quota Rem %'}${qCycleTag ? ` (${qCycleTag})` : ''}: ${qPct.toFixed(1)}% · ${ringTitle}`
+          ? `${ui.optRingQuota || 'Quota Rem %'}${qCycleTag ? ` (${qCycleTag})` : ''}: ${qPct.toFixed(1)}%${resetSuffix} · ${baseRingTitle}`
           : ui.quotaUnavailable || 'No quota data is available from Antigravity.';
       syncRingBtn('ag-cs-quota-ring', {
         pctVal: qVal,
@@ -5515,7 +5574,7 @@
         colorVal: uColor,
         modeAttr: 'context-used',
         lowCtxAttr: lowCtxRingAttr,
-        titleText: ringTitle,
+        titleText: baseRingTitle,
         targetTab: 'breakdown',
       });
     } else {
