@@ -2,6 +2,29 @@
 
 All notable changes to **AGY Claude Style (`agy-claude-style`)** are documented in this file.
 
+## [v5.0.2] - 2026-12-12
+
+`v5.0.2` 聚焦于 **被动配额池按品牌智能折叠与重置倒计时恢复**，同时优化 Windows 安装脚本目录占用提示与 README 文档结构，全程保持 **0 主动 RPC 请求**。
+
+### 🛠️ 配额池智能折叠与重置倒计时恢复（#39）
+- **按品牌合并同池被动模型（`usage-core.js`）**：
+  - 在 `normalizeQuotaData` 的 `clientModelConfigs` 被动回退路径中，仅当同品牌（`Gemini` / `Claude & GPT`）下多个模型族的剩余百分比与重置时间一致时自动折叠为单一配额池，并将成员列表记录在 `group.families` 中；未识别品牌、单模型或已拆分的配额池保持独立，多拆分池自动按唯一子标签消歧（如 `Gemini (Pro)` / `Gemini (Fast)` / `Gemini (Flash)`）。
+  - 当存在其他可用模型时自动隐藏冗余的 `Orchestrator` 配额条，同时保留 `getActiveQuotaInfo` 对当前模型与 `Argon` / 折叠池的准确匹配，并修复 `matchedModel` 回退路径的倒计时构造。
+- **恢复被动重置倒计时与 `<5h` / `>5h` 提示（`ui-runtime.js`、`i18n-locales.js`）**：
+  - 为 5 种语言补齐 `quotaResetLabel` / `quotaResetShortLabel` / `quotaResetLongLabel` 词条，在不伪造 `b5h` / `bWeek` 契约的前提下，按 `5h + 1m` 阈值区分短窗口（`重置（<5h）` / `Reset (<5h)`）与长窗口（`重置（>5h）` / `Reset (>5h)`），并跳过已禁用的配额桶。
+  - 在「模型配额」标签页子行、上下文浮层顶栏配额胶囊、底部单/双环悬浮提示（`.ag-cs-context-ring` / `.ag-cs-quota-ring`）中全面恢复重置倒计时，并在折叠池行悬浮 `title` 中展示成员模型列表。
+
+### 📦 安装脚本与文档改进
+- **Windows 安装占用提示（`install.ps1`）**：当插件目录被运行中的进程锁定时输出更友好的错误提示。
+- **文档更新（`README.md`、`README.en_US.md`，#38）**：拆分为独立的安装与卸载命令，并同步 `v5.0.1` 特性说明。
+
+### 🧪 自动化测试
+- 扩展 `test/usage-core.test.mjs` 与 `test/bundle.test.mjs`，覆盖同品牌折叠、多拆分池唯一子标签消歧、`Orchestrator` 过滤、缩写 `gemini-argon` 匹配、`matchedModel` 倒计时回退以及 `<5h` / `>5h` 边界倒计时渲染（全量 182 项测试）。
+
+**Full Changelog**: https://github.com/0DNANCY/agy-claude-style/compare/v5.0.1...v5.0.2
+
+---
+
 ## [v5.0.1] - 2026-12-05
 
 `v5.0.1` 将 **Apple Design 流体弹簧交互引擎、分层毛玻璃材质、光学排印、滚动深度阴影与无障碍适配** 从全量配色体系中解耦，支持在 **Classic / Claude Studio** 全部色板下独立开启并与经典工作台样式共用。
