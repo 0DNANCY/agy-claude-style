@@ -4745,6 +4745,9 @@ html[data-ag-cs-style][data-ag-cs-glass="on"] .ag-cs-ext-popover {
   cursor: pointer;
   transition: color 140ms ease, background-color 140ms ease, opacity 140ms ease;
 }
+.ag-cs-ext-star svg {
+  pointer-events: none;
+}
 .ag-cs-ext-star:hover {
   background: color-mix(in srgb, var(--foreground, currentColor) 10%, transparent);
   color: var(--ag-cs-accent, #d97757);
