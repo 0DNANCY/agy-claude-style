@@ -5012,11 +5012,25 @@
     document.querySelectorAll('[data-ag-cs-caret-host]').forEach((n) => n.removeAttribute('data-ag-cs-caret-host'));
   }
 
+  const SMOOTH_CARET_DECORATOR_SEL = '[data-lexical-decorator], [contenteditable="false"]';
+  const SMOOTH_CARET_NON_EMPTY_SEL = `${SMOOTH_CARET_DECORATOR_SEL}, img, svg, button`;
+
+  function isSmoothCaretEditorEmpty(ed) {
+    if (!ed) return true;
+    const cleanText = (ed.textContent || '').replace(/[\u200b\ufeff]/g, '');
+    if (cleanText.length > 0) return false;
+    if (typeof ed.querySelector === 'function' && ed.querySelector(SMOOTH_CARET_NON_EMPTY_SEL)) {
+      return false;
+    }
+    return typeof ed.querySelectorAll === 'function' ? ed.querySelectorAll('p, div').length <= 1 : true;
+  }
+
   function measureEditorCaretBox(ed) {
     if (!ed) return null;
     const edRect = ed.getBoundingClientRect();
     const cs = typeof getComputedStyle === 'function' ? getComputedStyle(ed) : null;
     const padL = parseFloat(cs?.paddingLeft || '8') || 8;
+    const padR = parseFloat(cs?.paddingRight || '8') || 8;
     const padT = parseFloat(cs?.paddingTop || '8') || 8;
     const fontSize = parseFloat(cs?.fontSize || '14') || 14;
     const lineH = parseFloat(cs?.lineHeight || '22') || fontSize * 1.5 || 22;
@@ -5031,6 +5045,15 @@
           return { collapsed: false };
         }
       }
+      // Keep the glide target inside the editor content box: a trailing collapsed space in a
+      // `pre-wrap` line can report a rect past the right edge while Space is held down.
+      const edRight = Number.isFinite(edRect.right) ? edRect.right : edRect.left + edRect.width;
+      if (edRect.width > 0 && Number.isFinite(edRect.left) && Number.isFinite(edRight) && Number.isFinite(box.left)) {
+        const minLeft = edRect.left + padL - 2;
+        const maxLeft = Math.max(edRect.left + padL, edRight - padR - 2);
+        const left = Math.min(Math.max(box.left, minLeft), maxLeft);
+        if (left !== box.left) return { ...box, left };
+      }
       return box;
     };
 
@@ -5044,67 +5067,186 @@
       }
     };
 
+    const isBlockTag = (n) => /^(P|DIV|LI|UL|OL|H[1-6]|BLOCKQUOTE|PRE|TABLE)$/.test(String(n?.nodeName || ''));
+    const isZeroWidthText = (n) =>
+      Boolean(n && n.nodeType === 3 && String(n.textContent ?? n.nodeValue ?? '').replace(/[\u200b\ufeff]/g, '') === '');
+    const isDecoratorChip = (n) => {
+      if (!n || n.nodeType !== 1 || n.nodeName === 'BR') return false;
+      if (typeof n.hasAttribute === 'function' && n.hasAttribute('data-lexical-decorator')) return true;
+      if (typeof n.getAttribute === 'function' && n.getAttribute('contenteditable') === 'false') return true;
+      if (n.isContentEditable === false) return true;
+      return !isBlockTag(n) && typeof n.querySelector === 'function' && Boolean(n.querySelector(SMOOTH_CARET_DECORATOR_SEL));
+    };
+
+    const isValidRect = (r) => Boolean(r && r.height > 0 && (r.width > 0 || r.left > 0 || r.top > 0));
+    const measureSiblingNodeRect = (node, edge) => {
+      if (!node || isZeroWidthText(node)) return null;
+      if (node.nodeType === 1) {
+        const rects = typeof node.getClientRects === 'function' ? Array.from(node.getClientRects()).filter(isValidRect) : [];
+        if (rects.length > 0) {
+          return edge === 'end' ? rects[rects.length - 1] : rects[0];
+        }
+        const br = typeof node.getBoundingClientRect === 'function' ? node.getBoundingClientRect() : null;
+        return isValidRect(br) ? br : null;
+      }
+      if (node.nodeType === 3 && typeof document.createRange === 'function') {
+        try {
+          const r = document.createRange();
+          r.selectNodeContents(node);
+          const rects = typeof r.getClientRects === 'function' ? Array.from(r.getClientRects()).filter(isValidRect) : [];
+          if (rects.length > 0) {
+            return edge === 'end' ? rects[rects.length - 1] : rects[0];
+          }
+          const br = typeof r.getBoundingClientRect === 'function' ? r.getBoundingClientRect() : null;
+          return isValidRect(br) ? br : null;
+        } catch {}
+      }
+      return null;
+    };
+    const anchorAtNodeEdge = (node, edge) => {
+      const rect = measureSiblingNodeRect(node, edge);
+      if (!rect) return null;
+      const caretH = Math.min(estGlyphH, rect.height || estGlyphH);
+      const caretTop = rect.top + Math.max(0, Math.round((rect.height - caretH) / 2));
+      return {
+        collapsed: true,
+        left: edge === 'end' ? rect.right : rect.left,
+        top: caretTop,
+        height: caretH,
+      };
+    };
+    const findChipBefore = (node) => {
+      let cur = node;
+      for (let depth = 0; cur && cur !== ed && depth < 4; depth += 1) {
+        let prev = cur.previousSibling;
+        while (prev && isZeroWidthText(prev)) prev = prev.previousSibling;
+        if (prev) return isDecoratorChip(prev) ? prev : null;
+        const parent = cur.parentNode;
+        if (!parent || parent === ed || isBlockTag(parent)) return null;
+        cur = parent;
+      }
+      return null;
+    };
+    const findAdjacentSibling = (parent, startOffset, dir) => {
+      const children = parent?.childNodes;
+      if (!children) return null;
+      let idx = dir < 0 ? startOffset - 1 : startOffset;
+      while (idx >= 0 && idx < children.length) {
+        const sib = children[idx];
+        if (sib && !isZeroWidthText(sib)) return sib;
+        idx += dir;
+      }
+      return null;
+    };
+
+    const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
+    if (activeEl && activeEl !== ed && ed.contains && ed.contains(activeEl) && activeEl.isContentEditable === false) {
+      return { collapsed: false };
+    }
+
     if (typeof document.getSelection === 'function') {
       const sel = document.getSelection();
-      if (sel && sel.rangeCount > 0) {
+      if (!sel || sel.rangeCount === 0) {
+        if (!isSmoothCaretEditorEmpty(ed)) return { collapsed: false };
+      } else {
         if (!sel.isCollapsed) return { collapsed: false };
         const range = sel.getRangeAt(0);
-        if (ed.contains && ed.contains(range.startContainer)) {
-          const rects = typeof range.getClientRects === 'function' ? range.getClientRects() : [];
-          const r0 = rects && rects.length > 0 ? rects[rects.length - 1] : typeof range.getBoundingClientRect === 'function' ? range.getBoundingClientRect() : null;
-          if (r0 && r0.height > 0 && (r0.left > 0 || r0.top > 0)) {
-            return checkScrollBounds({ collapsed: true, left: r0.left, top: r0.top, height: r0.height });
-          }
+        if (!ed.contains || !ed.contains(range.startContainer)) {
+          return { collapsed: false };
+        }
 
-          // Measure empty line / <br> at the exact selection container & offset (never ed.querySelector('br'))
-          const sc = range.startContainer;
-          const so = range.startOffset;
-          if (sc?.nodeName === 'BR' && typeof sc.getBoundingClientRect === 'function') {
-            const brRect = sc.getBoundingClientRect();
+        const sc = range.startContainer;
+        const so = range.startOffset;
+        const scEl = sc.nodeType === 1 ? sc : sc.parentElement || sc.parentNode;
+        if (scEl && scEl !== ed) {
+          if (scEl.isContentEditable === false) return { collapsed: false };
+          const nonEditableHost = typeof scEl.closest === 'function' ? scEl.closest(SMOOTH_CARET_DECORATOR_SEL) : null;
+          if (nonEditableHost && ed.contains(nonEditableHost)) {
+            const nearestEditable = typeof scEl.closest === 'function' ? scEl.closest('[contenteditable="true"]') : ed;
+            if (!nearestEditable || nearestEditable === ed) {
+              return { collapsed: false };
+            }
+          }
+        }
+
+        const rects = typeof range.getClientRects === 'function' ? range.getClientRects() : [];
+        const r0 = rects && rects.length > 0 ? rects[rects.length - 1] : typeof range.getBoundingClientRect === 'function' ? range.getBoundingClientRect() : null;
+        const prevNonZw = sc && sc.nodeType === 1 ? findAdjacentSibling(sc, so, -1) : null;
+        const chipBeforeEl = isDecoratorChip(prevNonZw) ? prevNonZw : null;
+        if (r0 && r0.height > 0 && (r0.left > 0 || r0.top > 0)) {
+          if (chipBeforeEl) {
+            const chipBox = anchorAtNodeEdge(chipBeforeEl, 'end');
+            if (chipBox && r0.left < chipBox.left - 2 && r0.top < chipBox.top + chipBox.height && r0.top + r0.height > chipBox.top) {
+              return checkScrollBounds(chipBox);
+            }
+          }
+          return checkScrollBounds({ collapsed: true, left: r0.left, top: r0.top, height: r0.height });
+        }
+
+        // Text node (e.g. \u200b right after an inline decorator chip) without a usable client rect
+        if (sc && sc.nodeType === 3) {
+          const chip = findChipBefore(sc);
+          const chipBox = chip ? anchorAtNodeEdge(chip, 'end') : null;
+          if (chipBox) return checkScrollBounds(chipBox);
+        }
+
+        // Measure empty line / <br> at the exact selection container & offset (never ed.querySelector('br'))
+        if (sc?.nodeName === 'BR' && typeof sc.getBoundingClientRect === 'function') {
+          const brRect = sc.getBoundingClientRect();
+          if (brRect && brRect.height > 0 && (brRect.left > 0 || brRect.top > 0)) {
+            if (!ed.textContent) cacheEmptyProbe(brRect);
+            return checkScrollBounds({ collapsed: true, left: brRect.left, top: brRect.top, height: brRect.height });
+          }
+        }
+        if (sc && sc.nodeType === 1) {
+          const childAt = sc.childNodes?.[so];
+          if (childAt?.nodeName === 'BR' && typeof childAt.getBoundingClientRect === 'function') {
+            const brRect = childAt.getBoundingClientRect();
             if (brRect && brRect.height > 0 && (brRect.left > 0 || brRect.top > 0)) {
-              if (!ed.textContent) cacheEmptyProbe(brRect);
+              if (sc.childNodes.length <= 1 && !ed.textContent) cacheEmptyProbe(brRect);
               return checkScrollBounds({ collapsed: true, left: brRect.left, top: brRect.top, height: brRect.height });
             }
           }
-          if (sc && sc.nodeType === 1) {
-            const childAt = sc.childNodes?.[so];
-            if (childAt?.nodeName === 'BR' && typeof childAt.getBoundingClientRect === 'function') {
-              const brRect = childAt.getBoundingClientRect();
-              if (brRect && brRect.height > 0 && (brRect.left > 0 || brRect.top > 0)) {
-                if (sc.childNodes.length <= 1 && !ed.textContent) cacheEmptyProbe(brRect);
-                return checkScrollBounds({ collapsed: true, left: brRect.left, top: brRect.top, height: brRect.height });
-              }
+          const childPrev = so > 0 ? sc.childNodes?.[so - 1] : null;
+          if (childPrev?.nodeName === 'BR' && typeof childPrev.getBoundingClientRect === 'function') {
+            const brRect = childPrev.getBoundingClientRect();
+            if (brRect && brRect.height > 0 && (brRect.left > 0 || brRect.top > 0)) {
+              const isManagedEmptyLine =
+                (typeof childPrev.hasAttribute === 'function' && childPrev.hasAttribute('data-lexical-managed-linebreak')) ||
+                sc.childNodes.length === 1;
+              const scRect = typeof sc.getBoundingClientRect === 'function' ? sc.getBoundingClientRect() : null;
+              const lineLeft = scRect && scRect.left > 0 ? scRect.left : brRect.left;
+              const lineTop = isManagedEmptyLine ? brRect.top : brRect.bottom;
+              const box = { collapsed: true, left: lineLeft, top: lineTop, height: brRect.height };
+              if (isManagedEmptyLine && sc.childNodes.length <= 1 && !ed.textContent) cacheEmptyProbe(box);
+              return checkScrollBounds(box);
             }
-            const childPrev = so > 0 ? sc.childNodes?.[so - 1] : null;
-            if (childPrev?.nodeName === 'BR' && typeof childPrev.getBoundingClientRect === 'function') {
-              const brRect = childPrev.getBoundingClientRect();
-              if (brRect && brRect.height > 0 && (brRect.left > 0 || brRect.top > 0)) {
-                const isManagedEmptyLine =
-                  (typeof childPrev.hasAttribute === 'function' && childPrev.hasAttribute('data-lexical-managed-linebreak')) ||
-                  sc.childNodes.length === 1;
-                const scRect = typeof sc.getBoundingClientRect === 'function' ? sc.getBoundingClientRect() : null;
-                const lineLeft = scRect && scRect.left > 0 ? scRect.left : brRect.left;
-                const lineTop = isManagedEmptyLine ? brRect.top : brRect.bottom;
-                const box = { collapsed: true, left: lineLeft, top: lineTop, height: brRect.height };
-                if (isManagedEmptyLine && sc.childNodes.length <= 1 && !ed.textContent) cacheEmptyProbe(box);
-                return checkScrollBounds(box);
-              }
-            }
-            if (typeof sc.getBoundingClientRect === 'function' && sc !== ed) {
-              const scRect = sc.getBoundingClientRect();
-              if (scRect && (scRect.left > 0 || scRect.top > 0)) {
-                return checkScrollBounds({
-                  collapsed: true,
-                  left: scRect.left,
-                  top: scRect.top,
-                  height: Math.min(estGlyphH, scRect.height || estGlyphH),
-                });
-              }
+          }
+          if (sc !== ed) {
+            const prevBox = prevNonZw && prevNonZw.nodeName !== 'BR' ? anchorAtNodeEdge(prevNonZw, 'end') : null;
+            if (prevBox) return checkScrollBounds(prevBox);
+            const nextNonZw = findAdjacentSibling(sc, so, 1);
+            const nextBox = nextNonZw && nextNonZw.nodeName !== 'BR' ? anchorAtNodeEdge(nextNonZw, 'start') : null;
+            if (nextBox) return checkScrollBounds(nextBox);
+          }
+          if (typeof sc.getBoundingClientRect === 'function' && sc !== ed) {
+            const scRect = sc.getBoundingClientRect();
+            if (scRect && (scRect.left > 0 || scRect.top > 0)) {
+              return checkScrollBounds({
+                collapsed: true,
+                left: scRect.left,
+                top: scRect.top,
+                height: Math.min(estGlyphH, scRect.height || estGlyphH),
+              });
             }
           }
         }
       }
     }
+
+    // Never fall back to the empty-editor origin when the editor contains text or inline decorator chips
+    // (e.g. Lexical NodeSelection clears DOM selection ranges while keeping focus on the editor).
+    if (!isSmoothCaretEditorEmpty(ed)) return { collapsed: false };
 
     const cached = emptyCaretProbeCache.get(ed);
     if (cached) {
@@ -5165,8 +5307,7 @@
       const y = Math.round(measured.top - hostRect.top - (host.clientTop || 0) + (host.scrollTop || 0));
       const h = Math.max(15, Math.round(measured.height || 18));
       const wasVisible = caret.getAttribute('data-ag-cs-caret-visible') === '1';
-      const cleanText = (ed.textContent || '').replace(/\u200b/g, '');
-      const isNowEmpty = cleanText.length === 0 && ed.querySelectorAll('p, div').length <= 1;
+      const isNowEmpty = isSmoothCaretEditorEmpty(ed);
       const prev = caretPrevState.get(caret);
       const clearedToEmpty = Boolean(prev && prev.empty === false && isNowEmpty);
       const posChanged = !prev || prev.x !== x || prev.y !== y || prev.h !== h;
