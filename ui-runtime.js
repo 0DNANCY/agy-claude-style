@@ -5029,9 +5029,13 @@
     if (!ed) return null;
     const edRect = ed.getBoundingClientRect();
     const cs = typeof getComputedStyle === 'function' ? getComputedStyle(ed) : null;
-    const padL = parseFloat(cs?.paddingLeft || '8') || 8;
-    const padR = parseFloat(cs?.paddingRight || '8') || 8;
-    const padT = parseFloat(cs?.paddingTop || '8') || 8;
+    const parseNonNegativePx = (raw, fallback) => {
+      const n = parseFloat(raw);
+      return Number.isFinite(n) && n >= 0 ? n : fallback;
+    };
+    const padL = parseNonNegativePx(cs?.paddingLeft, 8);
+    const padR = parseNonNegativePx(cs?.paddingRight, 8);
+    const padT = parseNonNegativePx(cs?.paddingTop, 8);
     const fontSize = parseFloat(cs?.fontSize || '14') || 14;
     const lineH = parseFloat(cs?.lineHeight || '22') || fontSize * 1.5 || 22;
     const estGlyphH = Math.max(16, Math.min(24, Math.round(fontSize * 1.28)));
@@ -5103,14 +5107,28 @@
       }
       return null;
     };
-    const anchorAtNodeEdge = (node, edge) => {
+    const isRtlAt = (node) => {
+      const el = node && node.nodeType === 1 ? node : node?.parentElement || node?.parentNode || ed;
+      if (el && typeof getComputedStyle === 'function') {
+        const dir = String(getComputedStyle(el)?.direction || '').toLowerCase();
+        if (dir === 'rtl' || dir === 'ltr') return dir === 'rtl';
+      }
+      if (el && typeof el.closest === 'function') {
+        const dirHost = el.closest('[dir]');
+        const attr = String(dirHost?.getAttribute?.('dir') || '').toLowerCase();
+        if (attr === 'rtl' || attr === 'ltr') return attr === 'rtl';
+      }
+      return String(cs?.direction || '').toLowerCase() === 'rtl';
+    };
+    const anchorAtNodeEdge = (node, edge, rtl = false) => {
       const rect = measureSiblingNodeRect(node, edge);
       if (!rect) return null;
       const caretH = Math.min(estGlyphH, rect.height || estGlyphH);
       const caretTop = rect.top + Math.max(0, Math.round((rect.height - caretH) / 2));
+      const useRight = rtl ? edge === 'start' : edge === 'end';
       return {
         collapsed: true,
-        left: edge === 'end' ? rect.right : rect.left,
+        left: useRight ? rect.right : rect.left,
         top: caretTop,
         height: caretH,
       };
@@ -5169,14 +5187,20 @@
           }
         }
 
+        const rtl = isRtlAt(sc);
         const rects = typeof range.getClientRects === 'function' ? range.getClientRects() : [];
         const r0 = rects && rects.length > 0 ? rects[rects.length - 1] : typeof range.getBoundingClientRect === 'function' ? range.getBoundingClientRect() : null;
         const prevNonZw = sc && sc.nodeType === 1 ? findAdjacentSibling(sc, so, -1) : null;
         const chipBeforeEl = isDecoratorChip(prevNonZw) ? prevNonZw : null;
         if (r0 && r0.height > 0 && (r0.left > 0 || r0.top > 0)) {
           if (chipBeforeEl) {
-            const chipBox = anchorAtNodeEdge(chipBeforeEl, 'end');
-            if (chipBox && r0.left < chipBox.left - 2 && r0.top < chipBox.top + chipBox.height && r0.top + r0.height > chipBox.top) {
+            const chipBox = anchorAtNodeEdge(chipBeforeEl, 'end', rtl);
+            if (
+              chipBox &&
+              (rtl ? r0.left > chipBox.left + 2 : r0.left < chipBox.left - 2) &&
+              r0.top < chipBox.top + chipBox.height &&
+              r0.top + r0.height > chipBox.top
+            ) {
               return checkScrollBounds(chipBox);
             }
           }
@@ -5186,7 +5210,7 @@
         // Text node (e.g. \u200b right after an inline decorator chip) without a usable client rect
         if (sc && sc.nodeType === 3) {
           const chip = findChipBefore(sc);
-          const chipBox = chip ? anchorAtNodeEdge(chip, 'end') : null;
+          const chipBox = chip ? anchorAtNodeEdge(chip, 'end', rtl) : null;
           if (chipBox) return checkScrollBounds(chipBox);
         }
 
@@ -5223,10 +5247,10 @@
             }
           }
           if (sc !== ed) {
-            const prevBox = prevNonZw && prevNonZw.nodeName !== 'BR' ? anchorAtNodeEdge(prevNonZw, 'end') : null;
+            const prevBox = prevNonZw && prevNonZw.nodeName !== 'BR' ? anchorAtNodeEdge(prevNonZw, 'end', rtl) : null;
             if (prevBox) return checkScrollBounds(prevBox);
             const nextNonZw = findAdjacentSibling(sc, so, 1);
-            const nextBox = nextNonZw && nextNonZw.nodeName !== 'BR' ? anchorAtNodeEdge(nextNonZw, 'start') : null;
+            const nextBox = nextNonZw && nextNonZw.nodeName !== 'BR' ? anchorAtNodeEdge(nextNonZw, 'start', rtl) : null;
             if (nextBox) return checkScrollBounds(nextBox);
           }
           if (typeof sc.getBoundingClientRect === 'function' && sc !== ed) {

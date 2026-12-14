@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const cdp = require('../cdp.js');
 
-function createCaretHarness() {
+function createCaretHarness(styleOverrides = {}) {
   const listeners = new Map();
 
   function matchesSingleSelector(el, sel) {
@@ -251,14 +251,19 @@ function createCaretHarness() {
     navigator: { language: 'zh-CN' },
     location: { pathname: '/' },
     localStorage: { _m: {}, getItem(k) { return this._m[k] || null; }, setItem(k, v) { this._m[k] = String(v); } },
-    getComputedStyle: () => ({
-      paddingLeft: '10px',
-      paddingRight: '10px',
-      paddingTop: '8px',
-      fontSize: '14px',
-      lineHeight: '22px',
-      getPropertyValue: () => '',
-    }),
+    getComputedStyle: (el) => {
+      const dirAttr = typeof el?.getAttribute === 'function' ? el.getAttribute('dir') : null;
+      return {
+        paddingLeft: '10px',
+        paddingRight: '10px',
+        paddingTop: '8px',
+        fontSize: '14px',
+        lineHeight: '22px',
+        ...(dirAttr ? { direction: dirAttr } : {}),
+        ...styleOverrides,
+        getPropertyValue: () => '',
+      };
+    },
     matchMedia: () => ({ matches: false }),
     MutationObserver: class { observe() {} disconnect() {} },
     ResizeObserver: class { observe() {} disconnect() {} },
@@ -568,6 +573,149 @@ test('smooth caret anchors cleanly to decorator boundaries and preserves empty-e
     h.triggerSelectionChange();
     assert.equal(caret.getAttribute('data-ag-cs-caret-visible'), '1');
     assert.equal(caret.style.transform, 'translate3d(488px, 10px, 0)');
+  } finally {
+    h.cleanup();
+  }
+});
+
+test('smooth caret preserves 0px horizontal padding during clamping', () => {
+  const h = createCaretHarness({ paddingLeft: '0px', paddingRight: '0px', paddingTop: '0px' });
+  try {
+    const p = h.makeEl('p', { rect: { left: 20, top: 100, width: 500, height: 22, right: 520, bottom: 122 } });
+    const text = h.makeText('hello', { left: 20, top: 100, width: 40, height: 22, right: 60, bottom: 122 });
+    p.appendChild(text);
+    h.setEditorChildren([p]);
+
+    // Line-start measurement at edRect.left (20) must stay at x=0, not be pushed to x=6
+    h.setSelection({
+      rangeCount: 1,
+      isCollapsed: true,
+      getRangeAt: () => ({
+        startContainer: text,
+        startOffset: 0,
+        getClientRects: () => [{ left: 20, top: 102, width: 0, height: 18, right: 20, bottom: 120 }],
+      }),
+    });
+    h.triggerSelectionChange();
+    const caret = h.getCaret();
+    assert.equal(caret.getAttribute('data-ag-cs-caret-visible'), '1');
+    assert.equal(caret.style.transform, 'translate3d(0px, 2px, 0)');
+
+    // Valid position near right edge (516 -> x=496) must not be clamped prematurely to 510 (x=490)
+    h.setSelection({
+      rangeCount: 1,
+      isCollapsed: true,
+      getRangeAt: () => ({
+        startContainer: text,
+        startOffset: 5,
+        getClientRects: () => [{ left: 516, top: 102, width: 0, height: 18, right: 516, bottom: 120 }],
+      }),
+    });
+    h.triggerSelectionChange();
+    assert.equal(caret.style.transform, 'translate3d(496px, 2px, 0)');
+
+    // Overflow past edRect.right (565) still clamps to edRect.right - 2 (518 -> x=498)
+    h.setSelection({
+      rangeCount: 1,
+      isCollapsed: true,
+      getRangeAt: () => ({
+        startContainer: text,
+        startOffset: 5,
+        getClientRects: () => [{ left: 565, top: 102, width: 0, height: 18, right: 565, bottom: 120 }],
+      }),
+    });
+    h.triggerSelectionChange();
+    assert.equal(caret.style.transform, 'translate3d(498px, 2px, 0)');
+  } finally {
+    h.cleanup();
+  }
+});
+
+test('smooth caret respects RTL direction around inline quote decorator boundaries', () => {
+  const h = createCaretHarness();
+  try {
+    const pRtl = h.makeEl('p', {
+      attrs: { dir: 'rtl' },
+      rect: { left: 30, top: 108, width: 460, height: 24, right: 490, bottom: 132 },
+    });
+    const rtlBefore = h.makeText('مرحبا', { left: 410, top: 108, width: 80, height: 22, right: 490, bottom: 130 });
+    const quoteChip = h.makeEl('span', {
+      attrs: { 'data-lexical-decorator': 'true', contenteditable: 'false' },
+      isContentEditable: false,
+      rect: { left: 230, top: 106, width: 176, height: 24, right: 406, bottom: 130 },
+    });
+    const zwAfter = h.makeText('\u200b', null);
+    pRtl.appendChild(rtlBefore);
+    pRtl.appendChild(quoteChip);
+    pRtl.appendChild(zwAfter);
+    h.setEditorChildren([pRtl]);
+
+    // Valid browser measurement on the physical LEFT edge (logical end in RTL) must be preserved (230 - 20 = 210)
+    h.setSelection({
+      rangeCount: 1,
+      isCollapsed: true,
+      getRangeAt: () => ({
+        startContainer: pRtl,
+        startOffset: 2,
+        getClientRects: () => [{ left: 230, top: 110, width: 0, height: 18, right: 230, bottom: 128 }],
+      }),
+    });
+    h.triggerSelectionChange();
+    const caret = h.getCaret();
+    assert.equal(caret.getAttribute('data-ag-cs-caret-visible'), '1');
+    assert.equal(caret.style.transform, 'translate3d(210px, 10px, 0)');
+
+    // Stale leading rect on physical RIGHT (490) in RTL is corrected to physical LEFT edge of quote (230 -> x=210)
+    h.setSelection({
+      rangeCount: 1,
+      isCollapsed: true,
+      getRangeAt: () => ({
+        startContainer: pRtl,
+        startOffset: 2,
+        getClientRects: () => [{ left: 490, top: 110, width: 0, height: 18, right: 490, bottom: 128 }],
+      }),
+    });
+    h.triggerSelectionChange();
+    assert.equal(caret.style.transform, 'translate3d(210px, 9px, 0)');
+
+    // Empty rects inside trailing ZWSP node in RTL anchor to physical LEFT edge (210)
+    h.setSelection({
+      rangeCount: 1,
+      isCollapsed: true,
+      getRangeAt: () => ({
+        startContainer: zwAfter,
+        startOffset: 1,
+        getClientRects: () => [],
+        getBoundingClientRect: () => ({ left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0 }),
+      }),
+    });
+    h.triggerSelectionChange();
+    assert.equal(caret.style.transform, 'translate3d(210px, 9px, 0)');
+
+    // Empty rects logically BEFORE a leading quote in RTL anchor to physical RIGHT edge (406 - 20 = 386)
+    const pLeadRtl = h.makeEl('p', {
+      attrs: { dir: 'rtl' },
+      rect: { left: 30, top: 108, width: 460, height: 24, right: 490, bottom: 132 },
+    });
+    const leadChip = h.makeEl('span', {
+      attrs: { 'data-lexical-decorator': 'true', contenteditable: 'false' },
+      isContentEditable: false,
+      rect: { left: 230, top: 106, width: 176, height: 24, right: 406, bottom: 130 },
+    });
+    pLeadRtl.appendChild(leadChip);
+    h.setEditorChildren([pLeadRtl]);
+    h.setSelection({
+      rangeCount: 1,
+      isCollapsed: true,
+      getRangeAt: () => ({
+        startContainer: pLeadRtl,
+        startOffset: 0,
+        getClientRects: () => [],
+        getBoundingClientRect: () => ({ left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0 }),
+      }),
+    });
+    h.triggerSelectionChange();
+    assert.equal(caret.style.transform, 'translate3d(386px, 9px, 0)');
   } finally {
     h.cleanup();
   }
