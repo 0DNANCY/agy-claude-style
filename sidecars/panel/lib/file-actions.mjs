@@ -61,6 +61,10 @@ export function resolveLocalFilePath(rawUri = '', { platform = process.platform 
     if (parsed.hostname) {
       parsed.hostname = '';
     }
+    // VS Code-style Windows URIs percent-encode the drive colon (file:///c%3A/...); normalize it before the drive test
+    if (/^\/[a-zA-Z]%3[aA](?:\/|$)/.test(parsed.pathname || '')) {
+      parsed.pathname = parsed.pathname.replace(/^\/([a-zA-Z])%3[aA](?:\/|$)/, '/$1:/');
+    }
     const useWinUrl = /^\/[a-zA-Z]:(?:\/|$)/.test(parsed.pathname || '') && (platform === 'win32' || process.platform === 'win32');
     fsPath = fileURLToPath(parsed, { windows: useWinUrl });
   } else if (/^(?:\\\\|\/\/)/.test(input)) {
@@ -70,6 +74,9 @@ export function resolveLocalFilePath(rawUri = '', { platform = process.platform 
     fsPath = stripLineColAnchor(input);
   } else {
     throw new Error('Only local file:// URIs or absolute paths are supported');
+  }
+  if (platform === 'win32' && /^\/[a-zA-Z]:[\\/]/.test(fsPath)) {
+    fsPath = fsPath.slice(1);
   }
   const normalized = /^[a-zA-Z]:/.test(fsPath)
     ? win32.resolve(fsPath)
