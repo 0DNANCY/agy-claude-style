@@ -19,7 +19,7 @@
 基于 Antigravity 原生插件架构与内置 **Chrome DevTools Protocol（CDP）** 调试端口实现无损动态注入——**不改动任何原版安装文件**，支持 `<2KB` 轻量热更新、在线一键升级与无痕退潮还原 🌊
 
 <p>
-  <a href="#版本亮点"><img src="https://img.shields.io/badge/Version-v5.0.1-1D6FE8?style=flat-square" alt="Version: v5.0.1" /></a>
+  <a href="#版本亮点"><img src="https://img.shields.io/badge/Version-v5.0.2-1D6FE8?style=flat-square" alt="Version: v5.0.2" /></a>
   <a href="#apple-design-与主题工作坊"><img src="https://img.shields.io/badge/Theme-Apple_Design_%2B_Classic_Studio-0A84FF?style=flat-square" alt="Theme: Apple Design + Classic Studio" /></a>
   <a href="#clawd-饲养指南"><img src="https://img.shields.io/badge/Clawd_Mascot-19_Animations-D97757?style=flat-square" alt="Clawd Mascot: 19 Animations" /></a>
   <a href="#快速开始"><img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-4D6BFE?style=flat-square" alt="Platform: Windows | macOS | Linux" /></a>
@@ -465,8 +465,17 @@ agy-claude-style/
 ## 🧪 开发、测试与构建
 
 ```bash
-# 运行全部单元测试与一键命令沙盒 E2E 测试（Node.js >= 22）
+# 运行全部单元测试与一键命令沙盒 E2E 测试（Node.js >= 22，零依赖，无需 npm install）
 npm test
+
+# 安装开发期依赖（仅 ESLint，不会打进插件包）并做静态检查
+npm ci
+npm run lint
+npm run lint:fix
+
+# 版本号以 package.json 为唯一来源：校验 / 一键同步到 plugin.json、cdp.js 与 README 徽章
+npm run version:check
+npm run version:sync -- 5.0.3
 
 # 打包跨平台轻量插件归档 dist/agy-claude-style-v<version>.zip
 npm run build:package
@@ -482,7 +491,8 @@ npm run uninstall
 ### 🚀 自动构建与发布 Release
 
 仓库已配置纯源码 GitHub Actions 工作流（[ci.yml](.github/workflows/ci.yml) 与 [release.yml](.github/workflows/release.yml)）：
-- **PR / 主分支 CI**：在 `ubuntu-latest` 上运行全量 `npm test` 并校验源码包 `npm run build:package` 打包通过。
+- **PR / 主分支 CI**：在 Windows / macOS / Linux 三平台运行全量 `npm test` 并校验源码包 `npm run build:package` 打包通过；独立的 `lint` 任务运行 `npm run lint` 与 `npm run version:check`。
+- **发版前版本校验**：发布工作流会先执行 `version:check`，版本号不一致时直接失败。
 - **推送版本标签自动发布**：推送形如 `v5.0.1` 的标签（`git tag v5.0.1 && git push origin v5.0.1`），在 `ubuntu-latest` 上跑通测试后直接打包纯源码归档 `agy-claude-style-v5.0.1.zip`、独立脚本 `install.sh` / `install.ps1` 与 `SHA256SUMS.txt`，并自动创建 GitHub Release（同时抽取 [CHANGELOG.md](CHANGELOG.md) 对应版本日志）。
 
 ---

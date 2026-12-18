@@ -446,7 +446,19 @@ test('obsolete external scripts and legacy binary installers are absent from rep
     assert.equal(fs.existsSync(path.join(ROOT_DIR, rel)), false, `${rel} must be deleted`);
   }
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8'));
-  assert.deepEqual(Object.keys(pkg.scripts).sort(), ['build:package', 'check-update', 'setup', 'status', 'test', 'uninstall', 'update']);
+  assert.deepEqual(Object.keys(pkg.scripts).sort(), [
+    'build:package',
+    'check-update',
+    'lint',
+    'lint:fix',
+    'setup',
+    'status',
+    'test',
+    'uninstall',
+    'update',
+    'version:check',
+    'version:sync',
+  ]);
 });
 
 test('buildRefreshExpression produces lightweight config refresh payload matching codeHash', () => {

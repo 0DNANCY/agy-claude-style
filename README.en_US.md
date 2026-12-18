@@ -19,7 +19,7 @@ An all-in-one UI restyling, **Apple Design fluid theme**, **Typography Studio**,
 Powered by the native Antigravity plugin architecture and built-in **Chrome DevTools Protocol (CDP)** debug port — **zero modifications to any original installation files**, with `<2KB` lightweight hot reload, one-click online upgrade, and clean restoration 🌊
 
 <p>
-  <a href="#version-highlights"><img src="https://img.shields.io/badge/Version-v5.0.1-1D6FE8?style=flat-square" alt="Version: v5.0.1" /></a>
+  <a href="#version-highlights"><img src="https://img.shields.io/badge/Version-v5.0.2-1D6FE8?style=flat-square" alt="Version: v5.0.2" /></a>
   <a href="#apple-design--theme-workshop"><img src="https://img.shields.io/badge/Theme-Apple_Design_%2B_Classic_Studio-0A84FF?style=flat-square" alt="Theme: Apple Design + Classic Studio" /></a>
   <a href="#clawd-care-guide"><img src="https://img.shields.io/badge/Clawd_Mascot-19_Animations-D97757?style=flat-square" alt="Clawd Mascot: 19 Animations" /></a>
   <a href="#quick-start"><img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-4D6BFE?style=flat-square" alt="Platform: Windows | macOS | Linux" /></a>
@@ -464,8 +464,17 @@ agy-claude-style/
 ## 🧪 Development, Testing & Building
 
 ```bash
-# Run all unit & sandbox E2E tests (Node.js >= 22)
+# Run all unit & sandbox E2E tests (Node.js >= 22, zero dependencies, no npm install needed)
 npm test
+
+# Install dev-only tooling (ESLint; never shipped in the plugin package) and lint
+npm ci
+npm run lint
+npm run lint:fix
+
+# package.json is the single source of truth for the version: verify / propagate to plugin.json, cdp.js & README badges
+npm run version:check
+npm run version:sync -- 5.0.3
 
 # Build cross-platform plugin archive dist/agy-claude-style-v<version>.zip
 npm run build:package
@@ -481,7 +490,8 @@ npm run uninstall
 ### 🚀 Automated CI & Release
 
 Configured with pure-source GitHub Actions workflows ([ci.yml](.github/workflows/ci.yml) & [release.yml](.github/workflows/release.yml)):
-- **PR / `main` CI**: Runs the full `npm test` suite and verifies `npm run build:package` on `ubuntu-latest`.
+- **PR / `main` CI**: Runs the full `npm test` suite and verifies `npm run build:package` on Windows, macOS and Linux; a separate `lint` job runs `npm run lint` and `npm run version:check`.
+- **Pre-release version gate**: The release workflow runs `version:check` first and fails on any version drift.
 - **Tag-Triggered Release**: Pushing a tag like `v5.0.1` (`git tag v5.0.1 && git push origin v5.0.1`) runs tests, packages `agy-claude-style-v5.0.1.zip`, `install.sh`, `install.ps1`, and `SHA256SUMS.txt`, and publishes a GitHub Release with notes extracted from [CHANGELOG.md](CHANGELOG.md).
 
 ---

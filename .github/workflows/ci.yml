@@ -17,6 +17,29 @@ permissions:
   contents: read
 
 jobs:
+  lint:
+    name: Lint & Version Consistency
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dev dependencies
+        run: npm ci
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Check version consistency
+        run: npm run version:check
+
   verify:
     name: Test & Verify Source Package
     runs-on: ${{ matrix.os }}

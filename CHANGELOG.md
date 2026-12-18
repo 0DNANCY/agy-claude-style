@@ -2,6 +2,17 @@
 
 All notable changes to **AGY Claude Style (`agy-claude-style`)** are documented in this file.
 
+## [Unreleased]
+
+### 🧰 工程化
+- **版本号单一来源（`scripts/sync-version.mjs`）**：以 `package.json` 为准，`npm run version:sync [x.y.z]` 同步 `plugin.json`、`cdp.js` 的 `PLUGIN_VERSION` 与中英文 README 徽章；`npm run version:check` 校验漂移。新增 `test/version-consistency.test.mjs`，并修正 README 徽章滞留在 `v5.0.1` 的问题。
+- **接入 ESLint 9（`eslint.config.mjs`）**：按 Node ESM / Node CommonJS / 注入浏览器脚本分组配置环境；仅作为 devDependency，不进入插件包。新增 `npm run lint` / `lint:fix` 与 `.editorconfig`。
+- **CI / Release**：CI 新增独立 `lint` 任务（`npm ci` + `lint` + `version:check`）；发布工作流在打包前校验版本一致性。
+
+### 🐛 修复（由 ESLint 发现）
+- **文件菜单「复制路径」回退失效（`features/file-menu.js`）**：`execCopy` 未定义，Clipboard API 不可用或被拒绝时抛出 `ReferenceError`，现补齐本地回退实现。
+- **重复 i18n 键（`i18n-locales.js`）**：移除被覆盖的 `compactionBreakdownPending` 重复定义（运行时文案不变）。
+
 ## [v5.0.2] - 2026-12-12
 
 `v5.0.2` 聚焦于 **被动配额池按品牌智能折叠与重置倒计时恢复**，同时优化 Windows 安装脚本目录占用提示与 README 文档结构，全程保持 **0 主动 RPC 请求**。

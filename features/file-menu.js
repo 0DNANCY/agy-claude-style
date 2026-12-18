@@ -399,6 +399,24 @@
     }
   }
 
+  // Legacy clipboard fallback used when navigator.clipboard is unavailable or rejects.
+  function execCopy(str) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = str;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      ta.style.pointerEvents = 'none';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return Boolean(ok);
+    } catch {
+      return false;
+    }
+  }
+
   function showToast(msg, isErr = false) {
     let toast = document.querySelector('.ag-cs-action-toast');
     if (!toast) {
