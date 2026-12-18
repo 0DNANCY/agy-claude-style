@@ -887,6 +887,7 @@
       if (!items.length) return;
       const headerPins = getHeaderPins();
       const pinSet = new Set(headerPins);
+      const lang = String(ctx.getCfg?.().language || 'zh-CN');
 
       for (const item of items) {
         const sidecarId = String(item.getAttribute('data-sidecar-id') || '').trim();
@@ -921,12 +922,21 @@
           });
           item.appendChild(btn);
         }
-        btn.classList.toggle('is-pinned', isPinned);
-        btn.setAttribute('aria-pressed', isPinned ? 'true' : 'false');
-        btn.title = isPinned
-          ? t('取消顶栏收藏', 'Unpin from header')
-          : t('收藏到右上角快捷栏', 'Pin to top-right header');
-        btn.innerHTML = starSvg(isPinned, 13);
+        const pinStateStr = isPinned ? '1' : '0';
+        const pinChanged = btn.getAttribute('data-ag-cs-pinned') !== pinStateStr;
+        const langChanged = btn.getAttribute('data-ag-cs-lang') !== lang;
+        if (pinChanged) {
+          btn.setAttribute('data-ag-cs-pinned', pinStateStr);
+          btn.classList.toggle('is-pinned', isPinned);
+          btn.setAttribute('aria-pressed', isPinned ? 'true' : 'false');
+          btn.innerHTML = starSvg(isPinned, 13);
+        }
+        if (pinChanged || langChanged) {
+          btn.setAttribute('data-ag-cs-lang', lang);
+          btn.title = isPinned
+            ? t('取消顶栏收藏', 'Unpin from header')
+            : t('收藏到右上角快捷栏', 'Pin to top-right header');
+        }
       }
     }
 

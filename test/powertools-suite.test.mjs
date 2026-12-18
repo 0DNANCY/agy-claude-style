@@ -367,6 +367,148 @@ test('extensions-dock: discovery, sorting, scope/viewId helpers, and runtime reg
   });
 });
 
+test('extensions-dock: syncNativePluginsMenu avoids rewriting star SVG on unchanged syncs', () => {
+  const extDock = require('../features/extensions-dock.js');
+  const prevDoc = globalThis.document;
+  const prevLoc = globalThis.location;
+  const prevLs = globalThis.localStorage;
+
+  const makeMockButton = () => {
+    const attrs = new Map();
+    const classes = new Set();
+    const listeners = new Map();
+    let html = '';
+    let innerHtmlWrites = 0;
+    const btn = {
+      type: '',
+      title: '',
+      get className() {
+        return [...classes].join(' ');
+      },
+      set className(val) {
+        classes.clear();
+        for (const c of String(val || '').split(/\s+/).filter(Boolean)) classes.add(c);
+      },
+      classList: {
+        toggle(cls, force) {
+          if (force) classes.add(cls);
+          else classes.delete(cls);
+        },
+        contains(cls) {
+          return classes.has(cls);
+        },
+      },
+      setAttribute(k, v) {
+        attrs.set(k, String(v));
+      },
+      getAttribute(k) {
+        return attrs.has(k) ? attrs.get(k) : null;
+      },
+      addEventListener(type, fn) {
+        if (!listeners.has(type)) listeners.set(type, []);
+        listeners.get(type).push(fn);
+      },
+      dispatch(type) {
+        const ev = { stopPropagation() {}, preventDefault() {} };
+        for (const fn of listeners.get(type) || []) fn(ev);
+      },
+      get innerHTML() {
+        return html;
+      },
+      set innerHTML(val) {
+        innerHtmlWrites += 1;
+        html = String(val);
+      },
+      get innerHtmlWrites() {
+        return innerHtmlWrites;
+      },
+      remove() {},
+    };
+    return btn;
+  };
+
+  let appendedBtn = null;
+  const menuItem = {
+    getAttribute(k) {
+      return k === 'data-sidecar-id' ? 'agy-claude-style/panel' : null;
+    },
+    querySelector(sel) {
+      if (sel === ':scope > .ag-cs-native-pin-btn') return appendedBtn;
+      return null;
+    },
+    appendChild(node) {
+      appendedBtn = node;
+      return node;
+    },
+  };
+
+  const mockStorage = new Map();
+  globalThis.localStorage = {
+    getItem: (k) => (mockStorage.has(k) ? mockStorage.get(k) : null),
+    setItem: (k, v) => mockStorage.set(k, String(v)),
+  };
+  globalThis.location = { pathname: '/c/test-convo', search: '', href: 'http://127.0.0.1/c/test-convo' };
+  globalThis.document = {
+    body: null,
+    getElementById: () => null,
+    createElement: (tag) => (tag === 'button' ? makeMockButton() : { style: {}, setAttribute() {}, appendChild() {}, remove() {} }),
+    querySelector: () => null,
+    querySelectorAll(sel) {
+      if (sel === '[data-testid="plugins-submenu-item"][data-sidecar-id]') return [menuItem];
+      return [];
+    },
+  };
+
+  try {
+    const cfg = { language: 'zh-CN', headerExtensionsBar: true, sidebarExtensionsSection: false, pinnedHeaderExtensions: [] };
+    const inst = extDock.create({
+      getCfg: () => cfg,
+      isDestroyed: () => false,
+      saveSetting: (k, v) => {
+        cfg[k] = v;
+      },
+    });
+
+    // Initial sync creates button and writes star SVG once
+    inst.sync();
+    assert.ok(appendedBtn, 'native pin button should be appended');
+    assert.equal(appendedBtn.innerHtmlWrites, 1);
+    assert.equal(appendedBtn.getAttribute('aria-pressed'), 'false');
+    assert.equal(appendedBtn.title, '收藏到右上角快捷栏');
+
+    // Repeated syncs while state is unchanged must not rewrite innerHTML (prevents detaching <svg> mid-click)
+    inst.sync();
+    inst.sync();
+    assert.equal(appendedBtn.innerHtmlWrites, 1);
+
+    // Language change updates tooltip title without replacing <svg>
+    cfg.language = 'en';
+    inst.sync();
+    assert.equal(appendedBtn.innerHtmlWrites, 1);
+    assert.equal(appendedBtn.title, 'Pin to top-right header');
+
+    // Clicking toggles pinned state and updates <svg> exactly once
+    appendedBtn.dispatch('click');
+    assert.deepEqual(cfg.pinnedHeaderExtensions, ['agy-claude-style/panel']);
+    assert.equal(appendedBtn.getAttribute('aria-pressed'), 'true');
+    assert.equal(appendedBtn.innerHtmlWrites, 2);
+    assert.equal(appendedBtn.title, 'Unpin from header');
+
+    // Subsequent unchanged syncs keep innerHTML untouched
+    inst.sync();
+    assert.equal(appendedBtn.innerHtmlWrites, 2);
+
+    inst.destroy();
+  } finally {
+    if (prevDoc === undefined) delete globalThis.document;
+    else globalThis.document = prevDoc;
+    if (prevLoc === undefined) delete globalThis.location;
+    else globalThis.location = prevLoc;
+    if (prevLs === undefined) delete globalThis.localStorage;
+    else globalThis.localStorage = prevLs;
+  }
+});
+
 test('task-progress: summarizeSteps computes cumulative and live model wait time', () => {
   const t0 = 1_700_000_000_000;
   const tail = [
