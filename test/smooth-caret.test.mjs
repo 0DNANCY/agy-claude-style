@@ -413,6 +413,12 @@ test('smooth caret hides on Lexical NodeSelection (rangeCount === 0) for non-emp
     });
     h.triggerSelectionChange();
     assert.equal(caret.getAttribute('data-ag-cs-caret-visible'), null);
+
+    // Focusable SVG descendants lack isContentEditable and may leave a valid range in the editor.
+    h.doc.activeElement = emptyTextChip.appendChild(h.makeEl('svg', { attrs: { tabindex: '0' } }));
+    h.triggerSelectionChange();
+    assert.equal(caret.getAttribute('data-ag-cs-caret-visible'), null);
+    assert.equal(h.editor.getAttribute('data-ag-cs-smooth-caret'), null);
     h.doc.activeElement = h.editor;
 
     // 5. Selection outside editor hides caret
@@ -492,6 +498,20 @@ test('smooth caret anchors cleanly to decorator boundaries and preserves empty-e
     });
     h.triggerSelectionChange();
     assert.equal(caret.style.transform, 'translate3d(258px, 9px, 0)');
+
+    // A wrapped caret overlaps the chip's end caret by 1px but belongs on the next line.
+    h.setSelection({
+      rangeCount: 1,
+      isCollapsed: true,
+      getRangeAt: () => ({
+        startContainer: p,
+        startOffset: 2,
+        getClientRects: () => [{ left: 30, top: 126, width: 0, height: 18, right: 30, bottom: 144 }],
+      }),
+    });
+    h.triggerSelectionChange();
+    assert.equal(caret.getAttribute('data-ag-cs-caret-visible'), '1');
+    assert.equal(caret.style.transform, 'translate3d(10px, 26px, 0)');
 
     // State 3c: zero-width text node right after chip with empty rects -> anchors to chip right (258)
     h.setSelection({
@@ -576,6 +596,54 @@ test('smooth caret anchors cleanly to decorator boundaries and preserves empty-e
   } finally {
     h.cleanup();
   }
+});
+
+test('smooth caret uses the preceding quote only at the start of Lexical text', (t) => {
+  const h = createCaretHarness();
+  t.after(h.cleanup);
+  const p = h.makeEl('p');
+  p.appendChild(h.makeEl('span', {
+    attrs: { 'data-lexical-decorator': 'true', contenteditable: 'false' },
+    isContentEditable: false,
+    rect: { left: 98, top: 106, width: 180, height: 24, right: 278, bottom: 130 },
+  }));
+  const span = p.appendChild(h.makeEl('span', { attrs: { 'data-lexical-text': 'true' } }));
+  span.textContent = 'hello world';
+  h.setEditorChildren([p]);
+
+  function select(offset, rects = []) {
+    h.setSelection({
+      rangeCount: 1,
+      isCollapsed: true,
+      getRangeAt: () => ({
+        startContainer: span.childNodes[0],
+        startOffset: offset,
+        getClientRects: () => rects,
+      }),
+    });
+    h.triggerSelectionChange();
+  }
+
+  select(5);
+  const caret = h.getCaret();
+  assert.equal(caret.getAttribute('data-ag-cs-caret-visible'), null, 'Missing mid-word rect must not snap back to the quote');
+  assert.equal(h.editor.getAttribute('data-ag-cs-smooth-caret'), null);
+
+  // A rect on the other side of the quote is stale only at the boundary.
+  const leftRects = [{ left: 30, top: 110, width: 0, height: 18, right: 30, bottom: 128 }];
+  select(0, leftRects);
+  assert.equal(caret.getAttribute('data-ag-cs-caret-visible'), '1');
+  assert.equal(caret.style.transform, 'translate3d(258px, 9px, 0)');
+  select(5, leftRects);
+  assert.equal(caret.getAttribute('data-ag-cs-caret-visible'), '1');
+  assert.equal(caret.style.transform, 'translate3d(10px, 10px, 0)');
+
+  span.textContent = '\u200b\ufeff hello';
+  select(2);
+  assert.equal(caret.getAttribute('data-ag-cs-caret-visible'), '1');
+  assert.equal(caret.style.transform, 'translate3d(258px, 9px, 0)');
+  select(3);
+  assert.equal(caret.getAttribute('data-ag-cs-caret-visible'), null, 'A space separates the caret from the quote');
 });
 
 test('smooth caret preserves 0px horizontal padding during clamping', () => {

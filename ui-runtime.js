@@ -5072,8 +5072,8 @@
     };
 
     const isBlockTag = (n) => /^(P|DIV|LI|UL|OL|H[1-6]|BLOCKQUOTE|PRE|TABLE)$/.test(String(n?.nodeName || ''));
-    const isZeroWidthText = (n) =>
-      Boolean(n && n.nodeType === 3 && String(n.textContent ?? n.nodeValue ?? '').replace(/[\u200b\ufeff]/g, '') === '');
+    const isZeroWidthText = (n, endOffset) =>
+      n?.nodeType === 3 && /^[\u200b\ufeff]*$/.test(String(n.textContent ?? n.nodeValue ?? '').slice(0, endOffset));
     const isDecoratorChip = (n) => {
       if (!n || n.nodeType !== 1 || n.nodeName === 'BR') return false;
       if (typeof n.hasAttribute === 'function' && n.hasAttribute('data-lexical-decorator')) return true;
@@ -5083,6 +5083,9 @@
     };
 
     const isValidRect = (r) => Boolean(r && r.height > 0 && (r.width > 0 || r.left > 0 || r.top > 0));
+    // Adjacent lines can overlap by a few pixels, so compare their vertical centers.
+    const isSameLine = (a, b) =>
+      Math.abs((a.top + a.height / 2) - (b.top + b.height / 2)) <= Math.max(a.height, b.height) / 2;
     const measureSiblingNodeRect = (node, edge) => {
       if (!node || isZeroWidthText(node)) return null;
       if (node.nodeType === 1) {
@@ -5157,8 +5160,16 @@
       return null;
     };
 
+    const isInNonEditableContent = (el) => {
+      if (el.isContentEditable === false) return true;
+      // SVG controls lack isContentEditable. Respect nested editable regions inside a decorator.
+      const host = el.closest?.(SMOOTH_CARET_DECORATOR_SEL);
+      if (!host || !ed.contains(host)) return false;
+      const nearestEditable = el.closest('[contenteditable="true"]');
+      return !nearestEditable || nearestEditable === ed;
+    };
     const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
-    if (activeEl && activeEl !== ed && ed.contains && ed.contains(activeEl) && activeEl.isContentEditable === false) {
+    if (activeEl && activeEl !== ed && ed.contains?.(activeEl) && isInNonEditableContent(activeEl)) {
       return { collapsed: false };
     }
 
@@ -5176,31 +5187,20 @@
         const sc = range.startContainer;
         const so = range.startOffset;
         const scEl = sc.nodeType === 1 ? sc : sc.parentElement || sc.parentNode;
-        if (scEl && scEl !== ed) {
-          if (scEl.isContentEditable === false) return { collapsed: false };
-          const nonEditableHost = typeof scEl.closest === 'function' ? scEl.closest(SMOOTH_CARET_DECORATOR_SEL) : null;
-          if (nonEditableHost && ed.contains(nonEditableHost)) {
-            const nearestEditable = typeof scEl.closest === 'function' ? scEl.closest('[contenteditable="true"]') : ed;
-            if (!nearestEditable || nearestEditable === ed) {
-              return { collapsed: false };
-            }
-          }
-        }
+        if (scEl && scEl !== ed && isInNonEditableContent(scEl)) return { collapsed: false };
 
         const rtl = isRtlAt(sc);
         const rects = typeof range.getClientRects === 'function' ? range.getClientRects() : [];
         const r0 = rects && rects.length > 0 ? rects[rects.length - 1] : typeof range.getBoundingClientRect === 'function' ? range.getBoundingClientRect() : null;
-        const prevNonZw = sc && sc.nodeType === 1 ? findAdjacentSibling(sc, so, -1) : null;
-        const chipBeforeEl = isDecoratorChip(prevNonZw) ? prevNonZw : null;
+        const prevNonZw = sc.nodeType === 1 ? findAdjacentSibling(sc, so, -1) : null;
+        // Only look past a text wrapper when the caret is still at the chip boundary.
+        const chipBeforeEl = isZeroWidthText(sc, so)
+          ? findChipBefore(sc)
+          : isDecoratorChip(prevNonZw) ? prevNonZw : null;
         if (r0 && r0.height > 0 && (r0.left > 0 || r0.top > 0)) {
           if (chipBeforeEl) {
             const chipBox = anchorAtNodeEdge(chipBeforeEl, 'end', rtl);
-            if (
-              chipBox &&
-              (rtl ? r0.left > chipBox.left + 2 : r0.left < chipBox.left - 2) &&
-              r0.top < chipBox.top + chipBox.height &&
-              r0.top + r0.height > chipBox.top
-            ) {
+            if (chipBox && (rtl ? r0.left > chipBox.left + 2 : r0.left < chipBox.left - 2) && isSameLine(r0, chipBox)) {
               return checkScrollBounds(chipBox);
             }
           }
@@ -5208,9 +5208,8 @@
         }
 
         // Text node (e.g. \u200b right after an inline decorator chip) without a usable client rect
-        if (sc && sc.nodeType === 3) {
-          const chip = findChipBefore(sc);
-          const chipBox = chip ? anchorAtNodeEdge(chip, 'end', rtl) : null;
+        if (sc.nodeType === 3 && chipBeforeEl) {
+          const chipBox = anchorAtNodeEdge(chipBeforeEl, 'end', rtl);
           if (chipBox) return checkScrollBounds(chipBox);
         }
 
