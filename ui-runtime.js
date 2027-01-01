@@ -625,6 +625,16 @@
     return /unimplemented|cloudproxy|GetConversation/i.test(msg);
   }
 
+  function isCloudConversation(cascadeId) {
+    if (!cascadeId) return false;
+    const st = ensureHooks(true)?.store?.getState?.() || {};
+    const entry = st.trajectorySummaries?.summaries?.[cascadeId] || st.cascadeTrajectorySummaries?.[cascadeId];
+    const sum = entry?.summary && typeof entry.summary === 'object' ? entry.summary : entry;
+    // The host's explicit flag wins over the error-text heuristic behind cloudOnlyCascadeIds.
+    if (typeof sum?.cloud === 'boolean') return sum.cloud;
+    return cloudOnlyCascadeIds.has(cascadeId);
+  }
+
   async function fetchAgentStateSnapshot(cascadeId, h, timeoutMs = 3500) {
     if (!cascadeId || destroyed) return null;
     let prov = null;
@@ -6819,6 +6829,7 @@
     isDestroyed: () => destroyed,
     saveSetting,
     scheduleSync: () => scheduleSync(),
+    isCloudConversation,
   };
   const features = [];
   for (const name of FEATURE_ORDER) {

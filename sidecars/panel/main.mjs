@@ -8,7 +8,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createTelemetryWorker } from './lib/telemetry-worker.mjs';
 import { createPricingStore } from './lib/pricing.mjs';
-import { fetchSshRemoteRequests, listConfiguredSshHosts } from './lib/ssh-remote.mjs';
+import { createSshUsageStore, listConfiguredSshHosts } from './lib/ssh-remote.mjs';
 import { fetchSubagentTree, isKnownIdle } from './lib/subagent-tree.mjs';
 import { SidecarOwner } from './lib/sidecar-owner.mjs';
 import { createWallpaperStore } from './lib/wallpaper-store.mjs';
@@ -641,7 +641,6 @@ async function startPanelSidecar() {
     return { ok: true, proxyActive: proxyOpts.args.length > 0, ...res };
   }), 'POST');
 
-  let lastSshSync = { ok: false, host: '', requests: [], count: 0, error: '' };
   const isTestHost = String(process.env.ANTIGRAVITY_LS_ADDRESS || '').trim() === 'test.invalid';
   let sidecarOwner = null;
   if (!isTestHost) {
@@ -665,6 +664,10 @@ async function startPanelSidecar() {
   const pricingCachePath = join(cdp.STATE_DIR, 'pricing-cache.json');
   const pricingStore = createPricingStore({ cachePath: pricingCachePath });
   const telemetry = createTelemetryWorker(pricingCachePath);
+  const sshUsage = createSshUsageStore({
+    cachePath: join(cdp.STATE_DIR, 'ssh-usage-cache.json.gz'),
+    writeFile: cdp.writeFileAtomic,
+  });
   void pricingStore.refresh({ force: false });
 
   if (String(process.env.ANTIGRAVITY_LS_ADDRESS || '').trim() !== 'test.invalid') {
@@ -815,14 +818,13 @@ async function startPanelSidecar() {
     const limit = Number(data?.limit) || 50;
     const sshHost = String(cfg.sshHost || '').trim();
     const includeSsh = Boolean(cfg.sshRemoteStats && sshHost);
-    let sshInfo = lastSshSync;
-    if (includeSsh && (data?.syncSsh || lastSshSync.host !== sshHost)) {
+    let sshInfo = { ok: false, requests: [], count: 0, error: '' };
+    if (includeSsh) {
       try {
-        sshInfo = await fetchSshRemoteRequests(sshHost, { force: Boolean(data?.syncSsh) });
+        sshInfo = await sshUsage.get(sshHost, { force: Boolean(data?.syncSsh) });
       } catch (err) {
-        sshInfo = { ok: false, host: sshHost, requests: [], count: 0, error: err?.message || String(err) };
+        sshInfo.error = err?.message || String(err);
       }
-      lastSshSync = sshInfo;
     }
     const extraRequests = includeSsh && sshInfo.ok ? sshInfo.requests : null;
     const pricing = pricingStore.getMeta();
@@ -847,6 +849,7 @@ async function startPanelSidecar() {
         ok: sshInfo.ok,
         count: sshInfo.count || 0,
         error: sshInfo.error || '',
+        saveError: sshInfo.saveError || '',
       },
     };
   }), 'POST');
@@ -861,13 +864,9 @@ async function startPanelSidecar() {
     const host = String(data?.host || cfg.sshHost || '').trim();
     if (!host) return { ok: false, error: '请先填写 SSH 主机名' };
     try {
-      const res = await fetchSshRemoteRequests(host, { force: true });
-      lastSshSync = res;
-      return { ok: res.ok, host: res.host, count: res.count || 0, error: res.error || '' };
+      return await sshUsage.sync(host);
     } catch (err) {
-      const msg = err?.message || String(err);
-      lastSshSync = { ok: false, host, requests: [], count: 0, error: msg };
-      return { ok: false, host, count: 0, error: msg };
+      return { ok: false, host, count: 0, error: err?.message || String(err) };
     }
   }), 'POST');
 

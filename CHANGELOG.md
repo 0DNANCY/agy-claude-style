@@ -9,6 +9,10 @@ All notable changes to **AGY Claude Style (`agy-claude-style`)** are documented 
 - **接入 ESLint 9（`eslint.config.mjs`）**：按 Node ESM / Node CommonJS / 注入浏览器脚本分组配置环境；仅作为 devDependency，不进入插件包。新增 `npm run lint` / `lint:fix` 与 `.editorconfig`。
 - **CI / Release**：CI 新增独立 `lint` 任务（`npm ci` + `lint` + `version:check`）；发布工作流在打包前校验版本一致性。
 
+### 🐛 修复
+- **云端会话打开控制室报 `UI view does not exist.`（#47，`features/extensions-dock.js`）**：云端会话不加载本机 Sidecar，从快捷栏、侧边栏或设置页在右侧栏打开本地扩展时改为显示提示（并通过 `role="status"` 播报给屏幕阅读器），不再创建报错标签页；本地对话与首页不受影响。
+- **更新后 SSH 远程用量丢失（#42，`sidecars/panel/lib/ssh-remote.mjs`）**：最近一次成功同步的用量压缩保存到 `ssh-usage-cache.json.gz`，更新或重启后立即恢复并在后台刷新；同步失败时保留已有数据，并在冷却后自动重试；用量未能保存到本地时，「同步远端统计」会明确提示。
+
 ### 🐛 修复（由 ESLint 发现）
 - **文件菜单「复制路径」回退失效（`features/file-menu.js`）**：`execCopy` 未定义，Clipboard API 不可用或被拒绝时抛出 `ReferenceError`，现补齐本地回退实现。
 - **重复 i18n 键（`i18n-locales.js`）**：移除被覆盖的 `compactionBreakdownPending` 重复定义（运行时文案不变）。

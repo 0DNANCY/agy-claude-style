@@ -301,6 +301,8 @@
     let popoverEl = null;
     let tooltipEl = null;
     let tooltipTimer = null;
+    let liveRegionEl = null;
+    let announceTimer = null;
     let cachedExtensions = [];
     const logoBySidecarId = new Map();
     const pendingBlobHarvests = new Set();
@@ -526,7 +528,56 @@
       } catch {}
     }
 
-    function openInAuxPane(ext, { toggleIfActive = true } = {}) {
+    function isCloudScope(scope) {
+      if (scope?.kind !== 'cascadeId' || typeof ctx.isCloudConversation !== 'function') return false;
+      try {
+        return ctx.isCloudConversation(scope.cascadeId) === true;
+      } catch {
+        return false;
+      }
+    }
+
+    // Screen readers only announce changes to a live region that is already in the DOM, so sync() mounts it up front.
+    function ensureLiveRegion() {
+      if (!document.body || (liveRegionEl && liveRegionEl.parentNode)) return;
+      liveRegionEl = document.createElement('div');
+      liveRegionEl.className = 'ag-cs-ext-live-region';
+      liveRegionEl.setAttribute('role', 'status');
+      liveRegionEl.setAttribute('aria-live', 'polite');
+      liveRegionEl.style.cssText =
+        'position:fixed;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;pointer-events:none';
+      document.body.appendChild(liveRegionEl);
+    }
+
+    function announce(text) {
+      ensureLiveRegion();
+      if (!liveRegionEl) return;
+      if (announceTimer) clearTimeout(announceTimer);
+      // Clear first so repeating the same message is announced again.
+      liveRegionEl.textContent = '';
+      announceTimer = setTimeout(() => {
+        announceTimer = null;
+        if (liveRegionEl) liveRegionEl.textContent = text;
+      }, 50);
+    }
+
+    function removeLiveRegion() {
+      if (announceTimer) clearTimeout(announceTimer);
+      announceTimer = null;
+      if (liveRegionEl && liveRegionEl.parentNode) liveRegionEl.parentNode.removeChild(liveRegionEl);
+      liveRegionEl = null;
+    }
+
+    function showCloudUnsupportedHint(anchorEl) {
+      const anchor = [anchorEl, menuBtnEl, document.body].find((el) => el && el.isConnected);
+      const title = t('云端会话暂不支持在右侧栏打开本地扩展', 'Local extensions cannot open in the side pane of a cloud conversation');
+      const sub = t('请切换至本地对话或首页后打开', 'Switch to a local conversation or Home first');
+      showTooltip(anchor, title, sub);
+      announce(t(`${title}，${sub}`, `${title}. ${sub}.`));
+      if (tooltipEl) tooltipTimer = setTimeout(hideTooltip, 4000);
+    }
+
+    function openInAuxPane(ext, { toggleIfActive = true, anchorEl = null } = {}) {
       if (!ext) return false;
       hideTooltip();
       const { store, router } = findFiberProviders();
@@ -570,6 +621,12 @@
           lastRenderSig = '';
           setTimeout(sync, 40);
           return true;
+        }
+
+        // Cloud conversations do not load local sidecars, so the tab would only render "UI view does not exist."
+        if (isCloudScope(scope)) {
+          showCloudUnsupportedHint(anchorEl);
+          return false;
         }
 
         const resolvedTabId = existingTab?.id || closedMatch?.id || targetTabId;
@@ -1080,7 +1137,7 @@
           if (ev.shiftKey || ev.metaKey || ev.altKey) {
             openInMainPanel(ext, { toggleBackIfActive: true });
           } else {
-            openInAuxPane(ext, { toggleIfActive: true });
+            openInAuxPane(ext, { toggleIfActive: true, anchorEl: btn });
           }
         });
         btn.addEventListener('contextmenu', (ev) => {
@@ -1201,14 +1258,14 @@
           mainBtn.addEventListener('click', (ev) => {
             ev.stopPropagation();
             hideTooltip();
-            if (ev.shiftKey) openInAuxPane(ext, { toggleIfActive: true });
+            if (ev.shiftKey) openInAuxPane(ext, { toggleIfActive: true, anchorEl: mainBtn });
             else openInMainPanel(ext, { toggleBackIfActive: true });
           });
           mainBtn.addEventListener('contextmenu', (ev) => {
             ev.preventDefault();
             ev.stopPropagation();
             hideTooltip();
-            openInAuxPane(ext, { toggleIfActive: true });
+            openInAuxPane(ext, { toggleIfActive: true, anchorEl: mainBtn });
           });
 
           const actions = document.createElement('div');
@@ -1228,7 +1285,7 @@
           auxBtn.innerHTML = auxSideIconSvg(13);
           auxBtn.addEventListener('click', (ev) => {
             ev.stopPropagation();
-            openInAuxPane(ext, { toggleIfActive: true });
+            openInAuxPane(ext, { toggleIfActive: true, anchorEl: auxBtn });
           });
 
           const starBtn = document.createElement('button');
@@ -1260,6 +1317,7 @@
 
     function sync() {
       if (ctx.isDestroyed && ctx.isDestroyed()) return;
+      ensureLiveRegion();
       rememberConversationLocation();
 
       const cfg = ctx.getCfg ? ctx.getCfg() : {};
@@ -1343,6 +1401,7 @@
         exts.find((e) => e.sidecarId === 'agy-claude-style/panel') ||
         FALLBACK_EXTENSIONS[0];
       const ok = openInAuxPane(ext, { toggleIfActive: false });
+      if (!ok) return false;
       postNavToMountedPanel(target, section);
       setTimeout(() => postNavToMountedPanel(target, section), 180);
       setTimeout(() => postNavToMountedPanel(target, section), 500);
@@ -1358,13 +1417,14 @@
         delete globalThis.__agCsOpenControlRoom;
       }
       hideTooltip();
+      removeLiveRegion();
       unmountHeader();
       unmountSidebar();
       lastRenderSig = '';
     }
 
     return {
-      ownSelector: '.ag-cs-ext-header-bar, .ag-cs-ext-menu-btn, .ag-cs-ext-sidebar-sec, .ag-cs-ext-popover, .ag-cs-native-pin-btn, .ag-cs-ext-tooltip',
+      ownSelector: '.ag-cs-ext-header-bar, .ag-cs-ext-menu-btn, .ag-cs-ext-sidebar-sec, .ag-cs-ext-popover, .ag-cs-native-pin-btn, .ag-cs-ext-tooltip, .ag-cs-ext-live-region',
       sync,
       onClick,
       onEscape,
