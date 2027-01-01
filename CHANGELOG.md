@@ -4,6 +4,10 @@ All notable changes to **AGY Claude Style (`agy-claude-style`)** are documented 
 
 ## [Unreleased]
 
+## [v5.0.3] - 2027-01-01
+
+`v5.0.3` 为修复版本：解决云端会话打开控制室报错、更新后 SSH 远程用量丢失、行内引用旁光标错位等问题，并降低流式输出时的界面开销。
+
 ### 🧰 工程化
 - **版本号单一来源（`scripts/sync-version.mjs`）**：以 `package.json` 为准，`npm run version:sync [x.y.z]` 同步 `plugin.json`、`cdp.js` 的 `PLUGIN_VERSION` 与中英文 README 徽章；`npm run version:check` 校验漂移。新增 `test/version-consistency.test.mjs`，并修正 README 徽章滞留在 `v5.0.1` 的问题。
 - **接入 ESLint 9（`eslint.config.mjs`）**：按 Node ESM / Node CommonJS / 注入浏览器脚本分组配置环境；仅作为 devDependency，不进入插件包。新增 `npm run lint` / `lint:fix` 与 `.editorconfig`。
@@ -12,10 +16,20 @@ All notable changes to **AGY Claude Style (`agy-claude-style`)** are documented 
 ### 🐛 修复
 - **云端会话打开控制室报 `UI view does not exist.`（#47，`features/extensions-dock.js`）**：云端会话不加载本机 Sidecar，从快捷栏、侧边栏或设置页在右侧栏打开本地扩展时改为显示提示（并通过 `role="status"` 播报给屏幕阅读器），不再创建报错标签页；本地对话与首页不受影响。
 - **更新后 SSH 远程用量丢失（#42，`sidecars/panel/lib/ssh-remote.mjs`）**：最近一次成功同步的用量压缩保存到 `ssh-usage-cache.json.gz`，更新或重启后立即恢复并在后台刷新；同步失败时保留已有数据，并在冷却后自动重试；用量未能保存到本地时，「同步远端统计」会明确提示。
+- **行内引用旁的平滑光标错位（#43、#44，`ui-runtime.js`）**：选中行内引用时隐藏光标，引用前后按相邻文本或引用边缘定位；长按空格时光标不再移出输入框。感谢 @M1nt-Ch0c0。
+- **原生「插件」子菜单星标点击无响应（#45、#46，`features/extensions-dock.js`）**：收藏状态未变化时不再重建星标图标。感谢 @M1nt-Ch0c0。
+- **Windows 文件链接提示 `File not found`（#48、#49，`sidecars/panel/lib/file-actions.mjs`）**：正确解析 `file:///c%3A/...` 与 `/c:/...` 形式的路径。感谢 @abu-tahir-0。
+
+### ⚡ 性能
+- **减少流式更新时的重复祖先查询（#40，`ui-runtime.js`）**：提前跳过无关的属性变化，并单次遍历变更记录。
 
 ### 🐛 修复（由 ESLint 发现）
 - **文件菜单「复制路径」回退失效（`features/file-menu.js`）**：`execCopy` 未定义，Clipboard API 不可用或被拒绝时抛出 `ReferenceError`，现补齐本地回退实现。
 - **重复 i18n 键（`i18n-locales.js`）**：移除被覆盖的 `compactionBreakdownPending` 重复定义（运行时文案不变）。
+
+**Full Changelog**: https://github.com/0DNANCY/agy-claude-style/compare/v5.0.2...v5.0.3
+
+---
 
 ## [v5.0.2] - 2026-12-12
 
