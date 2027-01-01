@@ -1,7 +1,7 @@
 // Zero-footprint SSH remote telemetry collector for AGY Claude Style.
 // Streams a gzipped read-only Node.js worker over stdin to the remote host (no remote files written).
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
@@ -230,4 +230,103 @@ export async function fetchSshRemoteRequests(host, { force = false, timeoutMs = 
     }
   }
   return result;
+}
+
+const USAGE_CACHE_VERSION = 1;
+const MAX_USAGE_CACHE_BYTES = 16 * 1024 * 1024;
+
+function readUsageCache(cachePath) {
+  try {
+    if (!cachePath || statSync(cachePath).size > MAX_USAGE_CACHE_BYTES) return null;
+    const parsed = JSON.parse(readFileSync(cachePath, 'utf8'));
+    if (parsed?.version !== USAGE_CACHE_VERSION || !Array.isArray(parsed.requests)) return null;
+    const host = validateSshHost(parsed.host);
+    const requests = parsed.requests.filter((r) => r && typeof r === 'object' && r.source === `ssh:${host}`);
+    return { host, requests };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Keeps the last successful usage rows per host. They survive sidecar restarts (plugin updates) and
+ * failed syncs, and failed automatic syncs are retried after a cooldown.
+ */
+export function createSshUsageStore({
+  cachePath = '',
+  writeFile = () => {},
+  fetchFn = fetchSshRemoteRequests,
+  now = Date.now,
+  retryMs = CACHE_TTL_MS,
+} = {}) {
+  const entries = new Map();
+
+  function entryFor(host) {
+    let entry = entries.get(host);
+    if (!entry) {
+      entry = { requests: null, error: '', synced: false, failedAt: null, inflight: null };
+      entries.set(host, entry);
+      if (entries.size > MAX_CACHE_ENTRIES) entries.delete(entries.keys().next().value);
+    }
+    return entry;
+  }
+
+  const restored = readUsageCache(cachePath);
+  if (restored) entryFor(restored.host).requests = restored.requests;
+
+  function snapshot(host, entry) {
+    const requests = entry.requests || [];
+    return { ok: Boolean(entry.requests), host, requests, count: requests.length, error: entry.error };
+  }
+
+  function persist(host, requests) {
+    if (!cachePath) return;
+    try {
+      const json = JSON.stringify({ version: USAGE_CACHE_VERSION, host, requests });
+      if (Buffer.byteLength(json) <= MAX_USAGE_CACHE_BYTES) writeFile(cachePath, json);
+    } catch {}
+  }
+
+  async function runSync(host, entry) {
+    let res;
+    try {
+      res = await fetchFn(host, { force: true });
+    } catch (err) {
+      res = { ok: false, error: err?.message || String(err) };
+    }
+    if (res?.ok) {
+      entry.requests = res.requests;
+      entry.error = '';
+      entry.synced = true;
+      entry.failedAt = null;
+      persist(host, res.requests);
+    } else {
+      entry.error = res?.error || 'SSH sync failed';
+      entry.failedAt = now();
+    }
+    return { ok: Boolean(res?.ok), host, count: res?.ok ? entry.requests.length : 0, error: entry.error };
+  }
+
+  /** Runs a sync now and reports the outcome of this attempt. */
+  function sync(rawHost) {
+    const host = validateSshHost(rawHost);
+    const entry = entryFor(host);
+    entry.inflight ||= runSync(host, entry).finally(() => {
+      entry.inflight = null;
+    });
+    return entry.inflight;
+  }
+
+  /** Returns usable rows. Only a host's first sync is awaited; refreshes and retries run in the background. */
+  async function get(rawHost, { force = false } = {}) {
+    const host = validateSshHost(rawHost);
+    const entry = entryFor(host);
+    const coolingDown = entry.failedAt !== null && now() - entry.failedAt < retryMs;
+    const needsSync = (!entry.synced || entry.failedAt !== null) && !coolingDown;
+    if (force || (needsSync && !entry.requests && entry.failedAt === null)) await sync(host);
+    else if (needsSync) void sync(host);
+    return snapshot(host, entry);
+  }
+
+  return { get, sync };
 }

@@ -3472,6 +3472,20 @@ test('remote (cloud) conversation populates Token HUD, top bar, turn badges, and
     assert.equal(getCascadeCalls, 0);
     assert.equal(providerListeners.size, 1, 'Expected live subscription to cloud agentStateProvider.onDidChange');
 
+    // #47: the side pane cannot host local sidecars in a cloud conversation, so explain instead of adding a broken tab
+    const dispatched = [];
+    rootStore.dispatch = (action) => dispatched.push(action.type);
+    body.isConnected = true;
+    body.firstElementChild = { __reactFiber$test: { memoizedProps: { value: { store: rootStore } } } };
+    assert.equal(sandbox.__agCsOpenControlRoom(), false);
+    assert.deepEqual(dispatched, []);
+    assert.match(body.querySelector('.ag-cs-ext-tooltip')?.textContent || '', /云端会话/);
+    sandbox.location.pathname = '/c/local-conversation';
+    assert.equal(sandbox.__agCsOpenControlRoom(), true);
+    assert.ok(dispatched.includes('sidePanel/setContent'));
+    assert.equal(body.querySelector('.ag-cs-ext-tooltip'), null);
+    sandbox.location.pathname = `/c/${cascadeId}`;
+
     // Now cloud stream delivers steps with step-level modelUsage & empty generatorMetadata stubs
     liveAgentState = {
       conversationId: cascadeId,

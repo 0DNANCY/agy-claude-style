@@ -259,6 +259,57 @@ test('ssh-remote validates hostnames and parses ~/.ssh/config safely', () => {
   }
 });
 
+test('ssh usage store survives restarts, keeps rows on failure, and retries after a cooldown', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-cs-ssh-usage-'));
+  const cachePath = path.join(dir, 'ssh-usage-cache.json');
+  const row = { id: 'r1', source: 'ssh:devbox', inputTokens: 10 };
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  let clock = 0;
+  let calls = 0;
+  let next = { ok: false, error: 'timeout' };
+  const open = () => sshRemote.createSshUsageStore({
+    cachePath,
+    writeFile: (file, text) => fs.writeFileSync(file, text),
+    fetchFn: async () => {
+      calls += 1;
+      return next;
+    },
+    now: () => clock,
+    retryMs: 1000,
+  });
+  try {
+    const first = open();
+    assert.deepEqual(await first.get('devbox'), { ok: false, host: 'devbox', requests: [], count: 0, error: 'timeout' });
+    await first.get('devbox');
+    assert.equal(calls, 1, 'no retry during the cooldown');
+    next = { ok: true, requests: [row] };
+    clock = 1000;
+    await first.get('devbox');
+    await settle();
+    assert.equal(calls, 2);
+    const synced = await first.get('devbox');
+    assert.deepEqual(synced.requests, [row]);
+    assert.equal(calls, 2, 'synced rows are not refetched');
+
+    next = { ok: false, error: 'offline' };
+    assert.equal((await first.sync('devbox')).ok, false, 'a manual sync reports its own failure');
+    const kept = await first.get('devbox');
+    assert.equal(kept.ok, true);
+    assert.equal(kept.error, 'offline');
+    assert.equal(kept.requests, synced.requests, 'unchanged rows keep their identity for the telemetry worker');
+
+    const restarted = open();
+    assert.deepEqual((await restarted.get('devbox')).requests, [row]);
+    assert.equal(calls, 4, 'restored rows are refreshed in the background');
+    assert.equal((await restarted.get('otherbox')).ok, false, 'rows never leak to another host');
+
+    fs.writeFileSync(cachePath, '{broken');
+    assert.equal((await open().get('devbox')).ok, false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('proxy validates URLs, preserves loopback bypass, builds launch args, and tests local TCP connectivity', async () => {
   assert.equal(proxy.normalizeProxyUrl('http://127.0.0.1:7890'), 'http://127.0.0.1:7890');
   assert.equal(proxy.normalizeProxyUrl('socks5://user:pass@127.0.0.1:7891'), 'socks5://user:pass@127.0.0.1:7891');
