@@ -4,7 +4,8 @@ import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { gzipSync } from 'node:zlib';
+import { promisify } from 'node:util';
+import { gunzipSync, gzip, gzipSync } from 'node:zlib';
 import { parseTranscriptJsonl } from './telemetry-db.mjs';
 
 const PROTOCOL_PREFIX = '__AGY_CS_SSH__:';
@@ -233,12 +234,16 @@ export async function fetchSshRemoteRequests(host, { force = false, timeoutMs = 
 }
 
 const USAGE_CACHE_VERSION = 1;
-const MAX_USAGE_CACHE_BYTES = 16 * 1024 * 1024;
+// Normalized rows can be several times larger than the capped SSH output, but compress well.
+const MAX_USAGE_CACHE_FILE_BYTES = 16 * 1024 * 1024;
+const MAX_USAGE_CACHE_JSON_BYTES = 256 * 1024 * 1024;
+const gzipAsync = promisify(gzip);
 
 function readUsageCache(cachePath) {
   try {
-    if (!cachePath || statSync(cachePath).size > MAX_USAGE_CACHE_BYTES) return null;
-    const parsed = JSON.parse(readFileSync(cachePath, 'utf8'));
+    if (!cachePath || statSync(cachePath).size > MAX_USAGE_CACHE_FILE_BYTES) return null;
+    const json = gunzipSync(readFileSync(cachePath), { maxOutputLength: MAX_USAGE_CACHE_JSON_BYTES });
+    const parsed = JSON.parse(json.toString('utf8'));
     if (parsed?.version !== USAGE_CACHE_VERSION || !Array.isArray(parsed.requests)) return null;
     const host = validateSshHost(parsed.host);
     const requests = parsed.requests.filter((r) => r && typeof r === 'object' && r.source === `ssh:${host}`);
@@ -250,7 +255,8 @@ function readUsageCache(cachePath) {
 
 /**
  * Keeps the last successful usage rows per host. They survive sidecar restarts (plugin updates) and
- * failed syncs, and failed automatic syncs are retried after a cooldown.
+ * failed syncs, and failed automatic syncs are retried after a cooldown. `saveError` reports rows that
+ * synced but could not be saved, and so would be lost on restart.
  */
 export function createSshUsageStore({
   cachePath = '',
@@ -258,13 +264,14 @@ export function createSshUsageStore({
   fetchFn = fetchSshRemoteRequests,
   now = Date.now,
   retryMs = CACHE_TTL_MS,
+  maxFileBytes = MAX_USAGE_CACHE_FILE_BYTES,
 } = {}) {
   const entries = new Map();
 
   function entryFor(host) {
     let entry = entries.get(host);
     if (!entry) {
-      entry = { requests: null, error: '', synced: false, failedAt: null, inflight: null };
+      entry = { requests: null, error: '', saveError: '', synced: false, failedAt: null, inflight: null };
       entries.set(host, entry);
       if (entries.size > MAX_CACHE_ENTRIES) entries.delete(entries.keys().next().value);
     }
@@ -276,15 +283,21 @@ export function createSshUsageStore({
 
   function snapshot(host, entry) {
     const requests = entry.requests || [];
-    return { ok: Boolean(entry.requests), host, requests, count: requests.length, error: entry.error };
+    return { ok: Boolean(entry.requests), host, requests, count: requests.length, error: entry.error, saveError: entry.saveError };
   }
 
-  function persist(host, requests) {
-    if (!cachePath) return;
+  async function persist(host, requests) {
+    if (!cachePath) return '';
     try {
-      const json = JSON.stringify({ version: USAGE_CACHE_VERSION, host, requests });
-      if (Buffer.byteLength(json) <= MAX_USAGE_CACHE_BYTES) writeFile(cachePath, json);
-    } catch {}
+      const json = Buffer.from(JSON.stringify({ version: USAGE_CACHE_VERSION, host, requests }));
+      if (json.length > MAX_USAGE_CACHE_JSON_BYTES) throw new Error('usage data exceeds the cache limit');
+      const packed = await gzipAsync(json);
+      if (packed.length > maxFileBytes) throw new Error('usage data exceeds the cache limit');
+      writeFile(cachePath, packed);
+      return '';
+    } catch (err) {
+      return err?.message || String(err);
+    }
   }
 
   async function runSync(host, entry) {
@@ -299,12 +312,18 @@ export function createSshUsageStore({
       entry.error = '';
       entry.synced = true;
       entry.failedAt = null;
-      persist(host, res.requests);
+      entry.saveError = await persist(host, res.requests);
     } else {
       entry.error = res?.error || 'SSH sync failed';
       entry.failedAt = now();
     }
-    return { ok: Boolean(res?.ok), host, count: res?.ok ? entry.requests.length : 0, error: entry.error };
+    return {
+      ok: Boolean(res?.ok),
+      host,
+      count: res?.ok ? entry.requests.length : 0,
+      error: entry.error,
+      saveError: entry.saveError,
+    };
   }
 
   /** Runs a sync now and reports the outcome of this attempt. */

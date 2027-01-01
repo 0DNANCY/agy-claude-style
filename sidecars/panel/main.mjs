@@ -665,7 +665,7 @@ async function startPanelSidecar() {
   const pricingStore = createPricingStore({ cachePath: pricingCachePath });
   const telemetry = createTelemetryWorker(pricingCachePath);
   const sshUsage = createSshUsageStore({
-    cachePath: join(cdp.STATE_DIR, 'ssh-usage-cache.json'),
+    cachePath: join(cdp.STATE_DIR, 'ssh-usage-cache.json.gz'),
     writeFile: cdp.writeFileAtomic,
   });
   void pricingStore.refresh({ force: false });
@@ -849,6 +849,7 @@ async function startPanelSidecar() {
         ok: sshInfo.ok,
         count: sshInfo.count || 0,
         error: sshInfo.error || '',
+        saveError: sshInfo.saveError || '',
       },
     };
   }), 'POST');

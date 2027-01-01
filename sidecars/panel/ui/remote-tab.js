@@ -16,6 +16,7 @@
       sshSyncing: '正在通过 SSH 拉取远端统计…',
       sshEmptyResp: '服务端返回空响应（面板可能正在重启，请重试）',
       sshSyncOk: (host, count) => `同步成功：${host}（共 ${count} 条请求已并入看板）`,
+      sshSaveFail: (err) => `（未能保存到本地，重启后需重新同步：${err}）`,
       sshSyncFail: (err) => `同步失败：${err || '未知错误'}`,
       sshSyncErr: (msg) => `同步异常：${msg}`,
       proxySectionTitle: '免 TUN 独立代理',
@@ -61,6 +62,7 @@
       sshSyncing: 'Fetching remote stats over SSH…',
       sshEmptyResp: 'Empty response from server (panel may be restarting, please retry)',
       sshSyncOk: (host, count) => `Synced: ${host} (${count} requests merged into dashboard)`,
+      sshSaveFail: (err) => ` (not saved locally; sync again after a restart: ${err})`,
       sshSyncFail: (err) => `Sync failed: ${err || 'Unknown error'}`,
       sshSyncErr: (msg) => `Sync error: ${msg}`,
       proxySectionTitle: 'TUN-Free Standalone Proxy',
@@ -131,7 +133,10 @@
         if (sshNoteState.kind === 'idle') sshNote.textContent = t.sshIdle;
         else if (sshNoteState.kind === 'invalidHost') sshNote.textContent = t.sshInvalidHost;
         else if (sshNoteState.kind === 'syncing') sshNote.textContent = t.sshSyncing;
-        else if (sshNoteState.kind === 'syncOk') sshNote.textContent = t.sshSyncOk(sshNoteState.host, sshNoteState.count);
+        else if (sshNoteState.kind === 'syncOk') {
+          sshNote.textContent = t.sshSyncOk(sshNoteState.host, sshNoteState.count) +
+            (sshNoteState.saveError ? t.sshSaveFail(sshNoteState.saveError) : '');
+        }
         else if (sshNoteState.kind === 'syncFail') sshNote.textContent = t.sshSyncFail(localizeBackendError(sshNoteState.error, t));
         else if (sshNoteState.kind === 'syncEx') sshNote.textContent = t.sshSyncErr(localizeBackendError(sshNoteState.error, t));
       }
@@ -290,7 +295,7 @@
         }
         if (!d) throw new Error(res.ok ? getT().sshEmptyResp : `HTTP ${res.status}`);
         sshNoteState = d.ok
-          ? { kind: 'syncOk', host: d.host, count: d.count }
+          ? { kind: 'syncOk', host: d.host, count: d.count, saveError: d.saveError || '' }
           : { kind: 'syncFail', error: d.error || '' };
       } catch (err) {
         sshNoteState = { kind: 'syncEx', error: err.message };

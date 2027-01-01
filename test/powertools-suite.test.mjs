@@ -261,7 +261,7 @@ test('ssh-remote validates hostnames and parses ~/.ssh/config safely', () => {
 
 test('ssh usage store survives restarts, keeps rows on failure, and retries after a cooldown', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-cs-ssh-usage-'));
-  const cachePath = path.join(dir, 'ssh-usage-cache.json');
+  const cachePath = path.join(dir, 'ssh-usage-cache.json.gz');
   const row = { id: 'r1', source: 'ssh:devbox', inputTokens: 10 };
   const settle = () => new Promise((resolve) => setImmediate(resolve));
   let clock = 0;
@@ -279,13 +279,13 @@ test('ssh usage store survives restarts, keeps rows on failure, and retries afte
   });
   try {
     const first = open();
-    assert.deepEqual(await first.get('devbox'), { ok: false, host: 'devbox', requests: [], count: 0, error: 'timeout' });
+    assert.deepEqual(await first.get('devbox'), { ok: false, host: 'devbox', requests: [], count: 0, error: 'timeout', saveError: '' });
     await first.get('devbox');
     assert.equal(calls, 1, 'no retry during the cooldown');
     next = { ok: true, requests: [row] };
     clock = 1000;
     await first.get('devbox');
-    await settle();
+    await first.sync('devbox');
     assert.equal(calls, 2);
     const synced = await first.get('devbox');
     assert.deepEqual(synced.requests, [row]);
@@ -300,11 +300,43 @@ test('ssh usage store survives restarts, keeps rows on failure, and retries afte
 
     const restarted = open();
     assert.deepEqual((await restarted.get('devbox')).requests, [row]);
+    await settle();
     assert.equal(calls, 4, 'restored rows are refreshed in the background');
     assert.equal((await restarted.get('otherbox')).ok, false, 'rows never leak to another host');
 
     fs.writeFileSync(cachePath, '{broken');
     assert.equal((await open().get('devbox')).ok, false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('ssh usage store saves results larger than 16 MiB and reports rows it could not save', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-cs-ssh-large-'));
+  const cachePath = path.join(dir, 'ssh-usage-cache.json.gz');
+  const requests = Array.from({ length: 60000 }, (_, i) => ({
+    id: `conversation-${i}`, source: 'ssh:devbox', model: 'claude-opus', title: 'x'.repeat(250), inputTokens: i,
+  }));
+  assert.ok(JSON.stringify(requests).length > 16 * 1024 * 1024);
+  const open = (opts) => sshRemote.createSshUsageStore({
+    cachePath,
+    writeFile: (file, data) => fs.writeFileSync(file, data),
+    fetchFn: async () => ({ ok: true, requests }),
+    ...opts,
+  });
+  try {
+    assert.equal((await open().sync('devbox')).saveError, '');
+    const offline = open({ fetchFn: async () => ({ ok: false, error: 'offline' }) });
+    assert.equal((await offline.get('devbox')).count, requests.length);
+
+    const tooLarge = open({ maxFileBytes: 1024 });
+    const res = await tooLarge.sync('devbox');
+    assert.equal(res.ok, true);
+    assert.match(res.saveError, /exceeds the cache limit/);
+    assert.match((await tooLarge.get('devbox')).saveError, /exceeds the cache limit/);
+
+    const unwritable = open({ writeFile: () => { throw new Error('EACCES'); } });
+    assert.equal((await unwritable.sync('devbox')).saveError, 'EACCES');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
