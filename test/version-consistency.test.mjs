@@ -44,7 +44,7 @@ test('sync-version detects drift and rewrites every target on a temp copy', () =
     assert.deepEqual(checkVersions(tmp).mismatches, []);
     assert.equal(JSON.parse(fs.readFileSync(path.join(tmp, 'package.json'), 'utf8')).version, '9.8.7');
     assert.match(fs.readFileSync(path.join(tmp, 'cdp.js'), 'utf8'), /const PLUGIN_VERSION = '9\.8\.7';/);
-    for (const readme of ['README.md', 'README.en_US.md']) {
+    for (const readme of ['README.md', 'README.zh_CN.md']) {
       const src = fs.readFileSync(path.join(tmp, readme), 'utf8');
       assert.match(src, /badge\/Version-v9\.8\.7-/);
       assert.match(src, /alt="Version: v9\.8\.7"/);

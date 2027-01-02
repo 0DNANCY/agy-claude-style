@@ -59,7 +59,7 @@ export const TARGETS = [
     },
   },
   readmeTarget('README.md'),
-  readmeTarget('README.en_US.md'),
+  readmeTarget('README.zh_CN.md'),
 ];
 
 export function readPackageVersion(root = DEFAULT_ROOT) {
