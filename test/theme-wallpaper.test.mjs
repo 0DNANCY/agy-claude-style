@@ -109,6 +109,8 @@ test('theme-engine builds valid CSS variables for presets and custom tokens', ()
   const nordCss = themeEngine.buildThemeCss('nord', {}, true);
   assert.ok(nordCss.includes('--primary: #88c0d0 !important;'));
   assert.ok(nordCss.includes('--ag-cs-canvas: #242933;'));
+  assert.ok(nordCss.includes('--ag-cs-canvas-rgb: 36 41 51;'));
+  assert.equal(/--body-background\s*:/.test(nordCss), false);
 
   const customCss = themeEngine.buildThemeCss(
     'custom',
@@ -118,9 +120,21 @@ test('theme-engine builds valid CSS variables for presets and custom tokens', ()
   assert.ok(customCss.includes('color-scheme: light !important;'));
   assert.ok(customCss.includes('--primary: #ff3366 !important;'));
   assert.ok(customCss.includes('--ag-cs-canvas: #fefefe;'));
+  assert.ok(customCss.includes('--ag-cs-canvas-rgb: 254 254 254;'));
+  assert.equal(/--body-background\s*:/.test(customCss), false);
   assert.ok(customCss.includes('--foreground: #111111 !important;'));
   assert.equal(themeEngine.buildThemeCss('obsidian', {}, true), '');
   assert.equal(themeEngine.buildThemeCss('host', {}, true), '');
+});
+
+test('style.css preserves host --body-background transparency for the built-in browser cutout', () => {
+  const css = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+  const uncommentedCss = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.equal(/--body-background\s*:/.test(uncommentedCss), false, 'style.css must not override --body-background');
+  for (const rgb of ['19 22 29', '251 252 255', '25 25 25', '255 255 255']) {
+    assert.ok(uncommentedCss.includes(`--ag-cs-canvas-rgb: ${rgb};`), `Missing --ag-cs-canvas-rgb: ${rgb}`);
+  }
+  assert.ok(uncommentedCss.includes('rgb(from var(--body-background) var(--ag-cs-canvas-rgb) / alpha)'));
 });
 
 test('wallpaper-server validates magic bytes and serves HTTP 206 Range streams with token auth', async () => {

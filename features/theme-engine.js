@@ -290,6 +290,7 @@
 
     // Authentic Apple macOS/iOS Layered Material System (Light & Dark)
     const canvas = dark ? '#161618' : '#f5f5f7';
+    const canvasRgb = hexToRgb(canvas).join(' ');
     const sidebar = dark ? '#1c1c1e' : '#ebebef';
     const card = dark ? '#242426' : '#ffffff';
     const secondary = dark ? '#2c2c2e' : '#e8e8ed';
@@ -377,7 +378,7 @@
   --background: ${canvas} !important;
   --content: ${canvas} !important;
   --shell: ${canvas} !important;
-  --body-background: ${canvas} !important;
+  /* Leave --body-background to host so Antigravity can set it transparent for the built-in browser cutout */
   --foreground: ${fg} !important;
 
   --sidebar: ${sidebar} !important;
@@ -432,6 +433,7 @@
   --bg-selection: ${rgbaStr(accent, dark ? 0.30 : 0.22)} !important;
 
   --ag-cs-canvas: ${canvas};
+  --ag-cs-canvas-rgb: ${canvasRgb};
   --ag-cs-sidebar: ${sidebar};
   --ag-cs-composer-bg: ${composer};
   --ag-cs-panel-bg: ${panelBg};
@@ -500,6 +502,7 @@
     }
     const tokens = resolveCoreTokens(palette, customTheme, dark);
     const { accent, canvas, sidebar, composer, bubble, fg, mutedFg, border } = tokens;
+    const canvasRgb = hexToRgb(canvas).join(' ');
 
     const card = dark ? mixHex(canvas, fg, 0.05) : mixHex(canvas, '#ffffff', 0.65);
     const secondary = dark ? mixHex(canvas, fg, 0.08) : mixHex(canvas, '#000000', 0.045);
@@ -532,7 +535,7 @@
   --background: ${canvas} !important;
   --content: ${canvas} !important;
   --shell: ${canvas} !important;
-  --body-background: ${canvas} !important;
+  /* Leave --body-background to host so Antigravity can set it transparent for the built-in browser cutout */
   --foreground: ${fg} !important;
 
   --sidebar: ${sidebar} !important;
@@ -587,6 +590,7 @@
   --bg-selection: ${rgbaStr(accent, dark ? 0.28 : 0.22)} !important;
 
   --ag-cs-canvas: ${canvas};
+  --ag-cs-canvas-rgb: ${canvasRgb};
   --ag-cs-sidebar: ${sidebar};
   --ag-cs-composer-bg: ${composer};
   --ag-cs-panel-bg: ${panelBg};
