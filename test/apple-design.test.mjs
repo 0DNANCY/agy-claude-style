@@ -67,10 +67,14 @@ test('theme-engine builds Apple Native Light/Dark Material tokens for all 6 macO
     assert.ok(darkCss.includes('--ag-apple-sidebar-mat:'));
     assert.ok(darkCss.includes('--ag-apple-popover-mat:'));
     assert.ok(darkCss.includes('--ag-apple-rim-highlight:'));
+    assert.ok(darkCss.includes('--ag-cs-canvas-rgb: 22 22 24;'));
+    assert.equal(/--body-background\s*:/.test(darkCss), false);
 
     assert.ok(lightCss.includes('html[data-ag-cs-style][data-ag-cs-ui="apple"][data-ag-cs-theme="light"]'));
     assert.ok(lightCss.includes(`--ag-apple-accent: ${themeEngine.APPLE_ACCENTS[acc].light};`));
     assert.ok(lightCss.includes('--background: #f5f5f7 !important;'));
+    assert.ok(lightCss.includes('--ag-cs-canvas-rgb: 245 245 247;'));
+    assert.equal(/--body-background\s*:/.test(lightCss), false);
   }
 
   // resolveEffectiveDark follows host dark mode under Apple Design even if customTheme has forced mode

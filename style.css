@@ -17,7 +17,7 @@ html[data-ag-cs-style][data-ag-cs-palette="obsidian"] > body.dark {
   --background: #13161d !important;
   --content: #13161d !important;
   --shell: #13161d !important;
-  --body-background: #13161d !important;
+  /* Leave --body-background to host so Antigravity can set it transparent for the built-in browser cutout */
   --foreground: #f4f9ff !important;
 
   --sidebar: #13161d !important;
@@ -74,6 +74,7 @@ html[data-ag-cs-style][data-ag-cs-palette="obsidian"] > body.dark {
   --bg-selection: rgba(77, 107, 254, 0.28) !important;
 
   --ag-cs-canvas: #13161d;
+  --ag-cs-canvas-rgb: 19 22 29;
   --ag-cs-sidebar: #13161d;
   --ag-cs-composer-bg: #0e1117;
   --ag-cs-panel-bg: rgba(42, 45, 54, 0.94);
@@ -124,7 +125,7 @@ html[data-ag-cs-style][data-ag-cs-palette="obsidian"] > body.light {
   --background: #fbfcff !important;
   --content: #fbfcff !important;
   --shell: #fbfcff !important;
-  --body-background: #fbfcff !important;
+  /* Leave --body-background to host so Antigravity can set it transparent for the built-in browser cutout */
   --foreground: #131416 !important;
 
   --sidebar: #f7f9ff !important;
@@ -173,6 +174,7 @@ html[data-ag-cs-style][data-ag-cs-palette="obsidian"] > body.light {
   --ag-sidebar-label: #646871;
 
   --ag-cs-canvas: #fbfcff;
+  --ag-cs-canvas-rgb: 251 252 255;
   --ag-cs-sidebar: #f7f9ff;
   --ag-cs-composer-bg: #ffffff;
   --ag-cs-panel-bg: rgba(241, 243, 249, 0.94);
@@ -212,7 +214,7 @@ html[data-ag-cs-style][data-ag-cs-palette="claude"] > body.dark {
   --background: #191919 !important;
   --content: #191919 !important;
   --shell: #191919 !important;
-  --body-background: #191919 !important;
+  /* Leave --body-background to host so Antigravity can set it transparent for the built-in browser cutout */
   --foreground: #fdfdfd !important;
 
   --sidebar: #1f1f1f !important;
@@ -261,6 +263,7 @@ html[data-ag-cs-style][data-ag-cs-palette="claude"] > body.dark {
   --ag-sidebar-label: #9c9395;
 
   --ag-cs-canvas: #191919;
+  --ag-cs-canvas-rgb: 25 25 25;
   --ag-cs-sidebar: #1f1f1f;
   --ag-cs-composer-bg: #141414;
   --ag-cs-panel-bg: rgba(46, 46, 46, 0.94);
@@ -301,7 +304,7 @@ html[data-ag-cs-style][data-ag-cs-palette="claude"] > body.light {
   --background: #ffffff !important;
   --content: #ffffff !important;
   --shell: #ffffff !important;
-  --body-background: #ffffff !important;
+  /* Leave --body-background to host so Antigravity can set it transparent for the built-in browser cutout */
   --foreground: #161616 !important;
 
   --sidebar: #fafafa !important;
@@ -350,6 +353,7 @@ html[data-ag-cs-style][data-ag-cs-palette="claude"] > body.light {
   --ag-sidebar-label: #70696b;
 
   --ag-cs-canvas: #ffffff;
+  --ag-cs-canvas-rgb: 255 255 255;
   --ag-cs-sidebar: #fafafa;
   --ag-cs-composer-bg: #ffffff;
   --ag-cs-panel-bg: rgba(244, 244, 244, 0.94);
@@ -443,7 +447,19 @@ html[data-ag-cs-style] > body.dark {
 }
 
 /* ── 2. Shell, Sidebar Hairline & Scrollbars ────────────────────────────── */
-html[data-ag-cs-style]:not([data-ag-cs-palette="host"]) .agy-shell,
+/* Keep .agy-shell transparent when the host sets --body-background: transparent
+   for the built-in browser cutout, while painting the palette's exact canvas
+   color in normal views (where host --body-background has alpha = 1). */
+html[data-ag-cs-style]:not([data-ag-cs-palette="host"]) .agy-shell {
+  background-color: transparent !important;
+  background-image: none !important;
+}
+@supports (color: rgb(from white r g b / alpha)) {
+  html[data-ag-cs-style]:not([data-ag-cs-palette="host"]) .agy-shell {
+    background-color: rgb(from var(--body-background) var(--ag-cs-canvas-rgb) / alpha) !important;
+    background-image: none !important;
+  }
+}
 html[data-ag-cs-style]:not([data-ag-cs-palette="host"]) .agy-sheet:has(.agy-home) {
   background-color: var(--ag-cs-canvas) !important;
   background-image: none !important;
@@ -5128,7 +5144,17 @@ html[data-ag-cs-style][data-ag-cs-wp="home"] .agy-home > .ag-cs-ripple-host {
 
 /* Translucent surfaces in Global Wallpaper mode so media shows cleanly through */
 html[data-ag-cs-style][data-ag-cs-wp="global"]:not([data-ag-cs-palette="host"]) .agy-shell,
-html[data-ag-cs-style][data-ag-cs-wp="global"]:not([data-ag-cs-palette="host"]) .agy-sheet,
+html[data-ag-cs-style][data-ag-cs-wp="global"]:not([data-ag-cs-palette="host"]) .agy-sheet {
+  background-color: transparent !important;
+  background-image: none !important;
+}
+@supports (color: rgb(from white r g b / alpha)) {
+  html[data-ag-cs-style][data-ag-cs-wp="global"]:not([data-ag-cs-palette="host"]) .agy-shell,
+  html[data-ag-cs-style][data-ag-cs-wp="global"]:not([data-ag-cs-palette="host"]) .agy-sheet {
+    background-color: color-mix(in srgb, rgb(from var(--body-background) var(--ag-cs-canvas-rgb) / alpha) var(--ag-cs-wp-surface-alpha, 76%), transparent) !important;
+    background-image: none !important;
+  }
+}
 html[data-ag-cs-style][data-ag-cs-wp="global"] [data-testid="conversation-view"] {
   background-color: color-mix(in srgb, var(--ag-cs-canvas, var(--background)) var(--ag-cs-wp-surface-alpha, 76%), transparent) !important;
   background-image: none !important;
