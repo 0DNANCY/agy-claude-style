@@ -622,7 +622,7 @@ function readInstalledSidecarLogos(opts = {}) {
         path.join(home, '.gemini', 'config', 'plugins'),
         path.join(home, '.gemini', 'antigravity', 'builtin', 'plugins'),
       ];
-  const maxBytes = Number.isInteger(opts.maxBytes) ? opts.maxBytes : 65536;
+  const maxBytes = Number.isInteger(opts.maxBytes) ? opts.maxBytes : 524288;
 
   for (const rootDir of roots) {
     let entries;

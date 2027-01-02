@@ -394,6 +394,18 @@ test('extensions-dock: discovery, sorting, scope/viewId helpers, and runtime reg
     fs.writeFileSync(path.join(pDir, 'sidecars', 'panel', 'sidecar.json'), '{}');
     const logos = cdp.readInstalledSidecarLogos({ roots: [tmpRoot] });
     assert.ok(logos['demo-plug/panel']?.startsWith('data:image/svg+xml;base64,'));
+
+    // Also verify this repository's real plugin.json logo loads as a PNG data URI
+    const selfMeta = JSON.parse(fs.readFileSync(new URL('../plugin.json', import.meta.url), 'utf8'));
+    const selfLogoPath = new URL(`../${selfMeta.logo}`, import.meta.url);
+    const selfDir = path.join(tmpRoot, 'agy-claude-style');
+    fs.mkdirSync(path.join(selfDir, path.dirname(selfMeta.logo)), { recursive: true });
+    fs.mkdirSync(path.join(selfDir, 'sidecars', 'panel'), { recursive: true });
+    fs.writeFileSync(path.join(selfDir, 'plugin.json'), JSON.stringify(selfMeta));
+    fs.copyFileSync(selfLogoPath, path.join(selfDir, selfMeta.logo));
+    fs.writeFileSync(path.join(selfDir, 'sidecars', 'panel', 'sidecar.json'), '{}');
+    const selfLogos = cdp.readInstalledSidecarLogos({ roots: [tmpRoot] });
+    assert.ok(selfLogos['agy-claude-style/panel']?.startsWith('data:image/png;base64,'));
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }

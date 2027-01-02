@@ -70,9 +70,8 @@ agy-claude-style/
 │   ├── ci.yml                         # PR / main tests, lint, version check & packaging
 │   └── release.yml                    # Tag v* -> ZIP + install.sh/ps1 + SHA256SUMS.txt
 ├── assets/
-│   ├── sticker-logo.png               # README sticker logo
-│   ├── clawd-moods.svg                # 5 Clawd pixel mood cards (shown in docs/CLAWD.md)
-│   └── logo.svg                       # Native plugin icon (referenced by plugin.json)
+│   ├── sticker-logo.png               # README & native plugin logo (referenced by plugin.json)
+│   └── clawd-moods.svg                # 5 Clawd pixel mood cards (shown in docs/CLAWD.md)
 ├── docs/
 │   ├── ARCHITECTURE.md                # This file
 │   ├── CLAWD.md                       # Clawd interactions, Easter eggs & 19 animations
