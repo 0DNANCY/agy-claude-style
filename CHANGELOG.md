@@ -4,6 +4,18 @@ All notable changes to **AGY Claude Style (`agy-claude-style`)** are documented 
 
 ## [Unreleased]
 
+## [v5.0.4] - 2027-01-02
+
+`v5.0.4` 修复非 `host` 调色板下 Antigravity 内置浏览器被纯色遮挡的问题。
+
+### 🐛 修复
+- **内置浏览器透窗透明度（#51，`style.css`、`features/theme-engine.js`）**：静态、Apple、预设及自定义调色板不再覆写宿主 `--body-background`；`.agy-shell` 与全局壁纸表面通过相对颜色语法继承宿主透明度，在普通视图保留各主题精确画布色，在浏览器视图保持透明。
+- **回归覆盖（`test/theme-wallpaper.test.mjs`、`test/apple-design.test.mjs`）**：校验所有动态主题画布 RGB token、宿主背景变量不被覆写，以及透窗透明规则的存在。
+
+**Full Changelog**: https://github.com/0DNANCY/agy-claude-style/compare/v5.0.3...v5.0.4
+
+---
+
 ## [v5.0.3] - 2027-01-01
 
 `v5.0.3` 为修复版本：解决云端会话打开控制室报错、更新后 SSH 远程用量丢失、行内引用旁光标错位等问题，并降低流式输出时的界面开销。

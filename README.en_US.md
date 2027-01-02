@@ -19,7 +19,7 @@ An all-in-one UI restyling, **Apple Design fluid theme**, **Typography Studio**,
 Powered by the native Antigravity plugin architecture and built-in **Chrome DevTools Protocol (CDP)** debug port — **zero modifications to any original installation files**, with `<2KB` lightweight hot reload, one-click online upgrade, and clean restoration 🌊
 
 <p>
-  <a href="#version-highlights"><img src="https://img.shields.io/badge/Version-v5.0.3-1D6FE8?style=flat-square" alt="Version: v5.0.3" /></a>
+  <a href="#version-highlights"><img src="https://img.shields.io/badge/Version-v5.0.4-1D6FE8?style=flat-square" alt="Version: v5.0.4" /></a>
   <a href="#apple-design--theme-workshop"><img src="https://img.shields.io/badge/Theme-Apple_Design_%2B_Classic_Studio-0A84FF?style=flat-square" alt="Theme: Apple Design + Classic Studio" /></a>
   <a href="#clawd-care-guide"><img src="https://img.shields.io/badge/Clawd_Mascot-19_Animations-D97757?style=flat-square" alt="Clawd Mascot: 19 Animations" /></a>
   <a href="#quick-start"><img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-4D6BFE?style=flat-square" alt="Platform: Windows | macOS | Linux" /></a>

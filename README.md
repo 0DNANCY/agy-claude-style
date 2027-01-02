@@ -19,7 +19,7 @@
 基于 Antigravity 原生插件架构与内置 **Chrome DevTools Protocol（CDP）** 调试端口实现无损动态注入——**不改动任何原版安装文件**，支持 `<2KB` 轻量热更新、在线一键升级与无痕退潮还原 🌊
 
 <p>
-  <a href="#版本亮点"><img src="https://img.shields.io/badge/Version-v5.0.3-1D6FE8?style=flat-square" alt="Version: v5.0.3" /></a>
+  <a href="#版本亮点"><img src="https://img.shields.io/badge/Version-v5.0.4-1D6FE8?style=flat-square" alt="Version: v5.0.4" /></a>
   <a href="#apple-design-与主题工作坊"><img src="https://img.shields.io/badge/Theme-Apple_Design_%2B_Classic_Studio-0A84FF?style=flat-square" alt="Theme: Apple Design + Classic Studio" /></a>
   <a href="#clawd-饲养指南"><img src="https://img.shields.io/badge/Clawd_Mascot-19_Animations-D97757?style=flat-square" alt="Clawd Mascot: 19 Animations" /></a>
   <a href="#快速开始"><img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-4D6BFE?style=flat-square" alt="Platform: Windows | macOS | Linux" /></a>
